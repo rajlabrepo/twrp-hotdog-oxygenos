@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Billumia TWRP - hotdog OxygenOS 12.1 F.22 - preparation script.
-# Default mode: CHECK ONLY. No build, no flash, no workflow.
-# A real build requires Sir's explicit order for that exact step and
-# OOS_RECOVERY_BUILD_APPROVED=1 in the environment.
+# Billumia TWRP - hotdog OxygenOS 10/11/12 line.
+# Check mode: verifies the tree carries every feature of the Android 16
+# line plus OxygenOS decryption config. The real build runs on GitHub
+# Actions (workflow_dispatch only). No flash from here, ever.
 set -euo pipefail
 cd "$(dirname "$0")"
 # shellcheck disable=SC1091
@@ -10,50 +10,61 @@ source config/f22.env
 
 log() { printf '[oos-recovery] %s\n' "$*"; }
 die() { printf '[oos-recovery] FAIL: %s\n' "$*" >&2; exit 1; }
+need() { grep -q "$1" "$2" || die "missing '$1' in $2"; }
 
-log "Device $DEVICE, target $ROM_LABEL ($ROM_BUILD)"
-log "Data: $DATA_FS, FBE policy $FBE_POLICY, fileencryption=$FILEENCRYPTION"
-log "Keymaster $KEYMASTER, gatekeeper $GATEKEEPER, wrappedkey $WRAPPEDKEY"
-log "vendor_dlkm: $VENDOR_DLKM (must stay absent in fstab/flags)"
-log "Base line (read-only reference): $BASE_REPO @ $BASE_COMMIT"
+log "Device $DEVICE, target OxygenOS 10/11/12 (F.22 facts: $ROM_BUILD)"
+log "Decrypt target UNTESTED until live test on OxygenOS data."
 
-# Hard asserts: these facts were verified from the F.22 package itself.
-# If any of them drift, stop instead of building on a wrong assumption.
-[ "$DATA_FS" = "ext4" ]            || die "F.22 /data must be ext4"
-[ "$FBE_POLICY" = "v1" ]           || die "F.22 is FBEv1-style, not v2"
-[ "$WRAPPEDKEY" = "absent" ]       || die "F.22 has no wrappedkey"
-[ "$VENDOR_DLKM" = "absent" ]      || die "F.22 has no vendor_dlkm"
-[ "$KEYMASTER" = "4.0" ]           || die "F.22 keymaster is 4.0"
-[ "$GATEKEEPER" = "1.0" ]          || die "F.22 gatekeeper is 1.0"
-case "$LOGICAL_PARTITIONS" in
-  *vendor_dlkm*) die "vendor_dlkm must not be in the logical list" ;;
-esac
-# Never let the Android 16 display label leak into this line.
-case "$DISPLAY_VERSION" in
-  *"Android 16"*) die "display must say OxygenOS 12.1 F.22 only" ;;
-esac
+[ "$DATA_FS" = "ext4" ]      || die "F.22 /data must be ext4"
+[ "$FBE_POLICY" = "v1" ]     || die "F.22 is FBEv1-style"
+[ "$WRAPPEDKEY" = "absent" ] || die "F.22 has no wrappedkey"
+[ "$KEYMASTER" = "4.0" ]     || die "F.22 keymaster is 4.0"
+[ "$GATEKEEPER" = "1.0" ]    || die "F.22 gatekeeper is 1.0"
 
-for tool in git python3; do
-  command -v "$tool" >/dev/null || die "missing tool: $tool"
+FSTAB=device-tree/recovery/root/system/etc/recovery.fstab
+FLAGS=device-tree/recovery/root/system/etc/twrp.flags
+BOARD=device-tree/BoardConfig.mk
+
+# Auto-detect both userdata configs:
+#  A) OxygenOS 10/11/12: ext4, fileencryption=ice (FBEv1)
+#  B) custom/Android 16: f2fs, fileencryption=...:v2 (FBEv2)
+need 'userdata.*/data.*ext4.*fileencryption=ice' "$FSTAB"
+need 'userdata.*/data.*f2fs.*fileencryption=.*:v2' "$FSTAB"
+need 'keydirectory=/metadata/vold/metadata_encryption' "$FSTAB"
+
+# vendor_dlkm option KEPT (Sir order): absent on F.22, present on
+# Android 13-17 custom ROMs.
+need 'vendor_dlkm' "$FSTAB"
+need 'Vendor_DLKM' "$FLAGS"
+need 'vendor_dlkm' "$BOARD"
+
+# F.22 vendor/odm are EROFS, custom ROMs ext4: auto fstype in flags.
+need '^/vendor[[:space:]]*auto' "$FLAGS"
+need '^/odm[[:space:]]*auto' "$FLAGS"
+
+need 'TW_USE_FSCRYPT_POLICY := 1' "$BOARD"
+need 'TW_INCLUDE_CRYPTO_FBE := true' "$BOARD"
+need 'TW_INCLUDE_FBE_METADATA_DECRYPT := true' "$BOARD"
+need 'BOARD_USES_QCOM_FBE_DECRYPTION := true' "$BOARD"
+
+for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
+         tools/bhlock_pages.xml tools/factory_yes_page.xml \
+         tools/metadata_yes_page.xml tools/make-flashable-zip.sh \
+         patches/0001-vold-metadata-options-format-from-prop.patch \
+         patches/0002-twrp-resetprops-options-format-default-1.patch \
+         patches/0003-libfscrypt-bypass-policy-ioctl.patch \
+         device-tree/prebuilt/Image device-tree/prebuilt/Dtb \
+         device-tree/prebuilt/Dtbo \
+         device-tree/recovery/root/system/bin/android.hardware.keymaster@4.0-service-qti \
+         device-tree/recovery/root/system/bin/android.hardware.gatekeeper@1.0-service-qti \
+         device-tree/recovery/root/system/bin/qseecomd; do
+  [ -f "$f" ] || die "missing file: $f"
 done
-log "Check mode passed. Preparation only - nothing was built."
+need 'OxygenOS 10/11/12' tools/apply-fixes.py
+need 'recovery_a' tools/make-flashable-zip.sh
+need 'recovery_b' tools/make-flashable-zip.sh
 
-if [ "${OOS_RECOVERY_BUILD_APPROVED:-0}" != "1" ]; then
-  log "Build NOT approved. Stopping here by design."
-  log "Next steps needing Sir's order: device-tree rebase, blob match,"
-  log "decrypt test-boot proposal, then build proposal."
-  exit 0
-fi
-
-# --- Build section (unreachable without explicit approval) ---
-# TODO after approval, in order:
-# 1. Sync TeamWin twrp-12.1 minimal manifest (pin recorded in notes/).
-# 2. Copy device tree from base commit, rebase fstab/flags for F.22:
-#    ext4/FBEv1, no vendor_dlkm, 15 logical partitions, EROFS vendor/odm.
-# 3. Keymaster 4.0 / gatekeeper 1.0 blobs from F.22 vendor + recovery
-#    ramdisk; hash-record every blob.
-# 4. lunch twrp_hotdog-eng && mka adbd recoveryimage
-# 5. Verify image size/hash, both-slot zip, English-only log/banner,
-#    display label exactly: $DISPLAY_VERSION
-# 6. Test-boot first. Permanent flash is Sir's hand and Sir's decision.
-die "build section not implemented yet - preparation stage only"
+log "Check passed: dual userdata auto-detect, vendor_dlkm option kept,"
+log "FBEv1 policy, all carried-over features present."
+log "Build: GitHub Actions workflow_dispatch (manual only)."
+log "Decrypt on OxygenOS 10/11/12 remains UNTESTED until live test."

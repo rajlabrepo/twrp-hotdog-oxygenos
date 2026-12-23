@@ -1,0 +1,437 @@
+		<page name="bhlock">
+			<template name="page"/>
+			<action>
+				<action function="bhlock">check</action>
+			</action>
+			<action>
+				<condition var1="tw_bh_lock_set" var2="0"/>
+				<actions>
+					<action function="set">tw_page_done=1</action>
+					<action function="page">main</action>
+				</actions>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_lock_set" var2="1"/>
+					<condition var1="tw_bh_type_num" var2="1"/>
+				</conditions>
+				<action function="page">bhlock_pw</action>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_lock_set" var2="1"/>
+					<condition var1="tw_bh_type_num" var2="2"/>
+				</conditions>
+				<action function="page">bhlock_gesture</action>
+			</action>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Enter recovery PIN:</text>
+			</text>
+			<input>
+				<placement x="%indent%" y="%row3_input_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_bh_display%</text>
+				<data name="tw_bh_pin" mask="*" maskvariable="tw_bh_display"/>
+				<restrict minlen="4" maxlen="32"/>
+				<action function="page">bhlock_try</action>
+			</input>
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="row4a_y" w="%content_width%" h="input_line_width" placement="1"/>
+			</fill>
+			<text style="text_m_fail">
+				<condition var1="tw_bh_fail" var2="1"/>
+				<placement x="%indent%" y="%row5_y%"/>
+				<text>Wrong lock, please try again!</text>
+			</text>
+			<template name="keyboardnum"/>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock</action>
+			</action>
+			<action>
+				<touch key="home"/>
+				<action function="page">bhlock</action>
+			</action>
+		</page>
+
+		<page name="bhlock_pw">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Enter recovery password:</text>
+			</text>
+			<input>
+				<placement x="%indent%" y="%row3_input_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_bh_display%</text>
+				<data name="tw_bh_pin" mask="*" maskvariable="tw_bh_display"/>
+				<restrict minlen="4" maxlen="32"/>
+				<action function="page">bhlock_try</action>
+			</input>
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="row4a_y" w="%content_width%" h="input_line_width" placement="1"/>
+			</fill>
+			<text style="text_m_fail">
+				<condition var1="tw_bh_fail" var2="1"/>
+				<placement x="%indent%" y="%row5_y%"/>
+				<text>Wrong lock, please try again!</text>
+			</text>
+			<template name="keyboardtemplate"/>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock</action>
+			</action>
+			<action>
+				<touch key="home"/>
+				<action function="page">bhlock</action>
+			</action>
+		</page>
+
+		<page name="bhlock_gesture">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Draw recovery pattern:</text>
+			</text>
+			<patternpassword>
+				<placement x="%pattern_x%" y="%row5_y%" w="%pattern_size%" h="%pattern_size%"/>
+				<dot color="%fileselector_linecolor%" activecolor="%accent_color%" radius="%pattern_dot_dia%"/>
+				<line color="%fileselector_linecolor%" width="%pattern_line_w%"/>
+				<data name="tw_bh_pin"/>
+				<action function="page">bhlock_try</action>
+			</patternpassword>
+			<text style="text_m_fail">
+				<condition var1="tw_bh_fail" var2="1"/>
+				<placement x="%center_x%" y="%row4_y%" placement="5"/>
+				<text>Wrong lock, please try again!</text>
+			</text>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock</action>
+			</action>
+			<action>
+				<touch key="home"/>
+				<action function="page">bhlock</action>
+			</action>
+		</page>
+
+		<page name="bhlock_try">
+			<template name="page"/>
+			<action>
+				<action function="bhlock">unlock</action>
+			</action>
+			<action>
+				<condition var1="tw_bh_unlocked" var2="1"/>
+				<actions>
+					<action function="set">tw_bh_fail=0</action>
+					<action function="set">tw_page_done=1</action>
+					<action function="page">main</action>
+				</actions>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_unlocked" var2="0"/>
+					<condition var1="tw_bh_type_num" var2="1"/>
+				</conditions>
+				<actions>
+					<action function="set">tw_bh_fail=1</action>
+					<action function="page">bhlock_pw</action>
+				</actions>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_unlocked" var2="0"/>
+					<condition var1="tw_bh_type_num" var2="2"/>
+				</conditions>
+				<actions>
+					<action function="set">tw_bh_fail=1</action>
+					<action function="page">bhlock_gesture</action>
+				</actions>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_unlocked" var2="0"/>
+					<condition var1="tw_bh_type_num" var2="0"/>
+				</conditions>
+				<actions>
+					<action function="set">tw_bh_fail=1</action>
+					<action function="page">bhlock</action>
+				</actions>
+			</action>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock</action>
+			</action>
+			<action>
+				<touch key="home"/>
+				<action function="page">bhlock</action>
+			</action>
+		</page>
+
+		<page name="bhlock_settings">
+			<template name="page"/>
+			<action>
+				<action function="bhlock">check</action>
+			</action>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<condition var1="tw_bh_lock_set" var2="1"/>
+				<placement x="%center_x%" y="%row3_y%" placement="5"/>
+				<text>Recovery lock is set. It is asked on every recovery start.</text>
+			</text>
+			<text style="text_m_accent">
+				<condition var1="tw_bh_lock_set" var2="0"/>
+				<placement x="%center_x%" y="%row3_y%" placement="5"/>
+				<text>No recovery lock set.</text>
+			</text>
+			<text style="text_m">
+				<placement x="%center_x%" y="%row5_y%" placement="5"/>
+				<text>Do not forget it. If forgotten, flash another</text>
+			</text>
+			<text style="text_m">
+				<placement x="%center_x%" y="%row6_y%" placement="5"/>
+				<text>recovery from fastboot to regain access.</text>
+			</text>
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row8_y%"/>
+				<text>Set / Change Recovery PIN</text>
+				<actions>
+					<action function="set">tw_bh_newtype_num=0</action>
+					<action function="page">bhlock_set</action>
+				</actions>
+			</button>
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row11a_y%"/>
+				<text>Set / Change Recovery Password</text>
+				<actions>
+					<action function="set">tw_bh_newtype_num=1</action>
+					<action function="page">bhlock_set_pw</action>
+				</actions>
+			</button>
+			<button style="main_button_half_height_full_width">
+				<placement x="%indent%" y="%row15_y%"/>
+				<text>Set / Change Recovery Pattern</text>
+				<actions>
+					<action function="set">tw_bh_newtype_num=2</action>
+					<action function="page">bhlock_gesture_set</action>
+				</actions>
+			</button>
+			<button style="main_button_half_height_full_width">
+				<condition var1="tw_bh_lock_set" var2="1"/>
+				<placement x="%indent%" y="%row18a_y%"/>
+				<text>Remove Recovery Lock</text>
+				<actions>
+					<action function="bhlock">remove</action>
+					<action function="page">bhlock_settings</action>
+				</actions>
+			</button>
+			<action>
+				<touch key="back"/>
+				<action function="page">settings</action>
+			</action>
+			<action>
+				<touch key="home"/>
+				<action function="page">main</action>
+			</action>
+		</page>
+
+		<page name="bhlock_set">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Enter new PIN (4-32 numbers):</text>
+			</text>
+			<input>
+				<placement x="%indent%" y="%row3_input_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_bh_display%</text>
+				<data name="tw_bh_pin" mask="*" maskvariable="tw_bh_display"/>
+				<restrict minlen="4" maxlen="32"/>
+				<action function="page">bhlock_set2</action>
+			</input>
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="row4a_y" w="%content_width%" h="input_line_width" placement="1"/>
+			</fill>
+			<template name="keyboardnum"/>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock_settings</action>
+			</action>
+		</page>
+
+		<page name="bhlock_set2">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Enter new PIN again:</text>
+			</text>
+			<input>
+				<placement x="%indent%" y="%row3_input_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_bh_display2%</text>
+				<data name="tw_bh_pin2" mask="*" maskvariable="tw_bh_display2"/>
+				<restrict minlen="4" maxlen="32"/>
+				<action function="page">bhlock_set_try</action>
+			</input>
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="row4a_y" w="%content_width%" h="input_line_width" placement="1"/>
+			</fill>
+			<template name="keyboardnum"/>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock_settings</action>
+			</action>
+		</page>
+
+		<page name="bhlock_set_pw">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Enter new password (4-32 characters):</text>
+			</text>
+			<input>
+				<placement x="%indent%" y="%row3_input_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_bh_display%</text>
+				<data name="tw_bh_pin" mask="*" maskvariable="tw_bh_display"/>
+				<restrict minlen="4" maxlen="32"/>
+				<action function="page">bhlock_set2_pw</action>
+			</input>
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="row4a_y" w="%content_width%" h="input_line_width" placement="1"/>
+			</fill>
+			<template name="keyboardtemplate"/>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock_settings</action>
+			</action>
+		</page>
+
+		<page name="bhlock_set2_pw">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Enter new password again:</text>
+			</text>
+			<input>
+				<placement x="%indent%" y="%row3_input_y%" w="%content_width%" h="%input_height%"/>
+				<text>%tw_bh_display2%</text>
+				<data name="tw_bh_pin2" mask="*" maskvariable="tw_bh_display2"/>
+				<restrict minlen="4" maxlen="32"/>
+				<action function="page">bhlock_set_try</action>
+			</input>
+			<fill color="%accent_color%">
+				<placement x="%indent%" y="row4a_y" w="%content_width%" h="input_line_width" placement="1"/>
+			</fill>
+			<template name="keyboardtemplate"/>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock_settings</action>
+			</action>
+		</page>
+
+		<page name="bhlock_gesture_set">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Draw new pattern (4+ points):</text>
+			</text>
+			<patternpassword>
+				<placement x="%pattern_x%" y="%row5_y%" w="%pattern_size%" h="%pattern_size%"/>
+				<dot color="%fileselector_linecolor%" activecolor="%accent_color%" radius="%pattern_dot_dia%"/>
+				<line color="%fileselector_linecolor%" width="%pattern_line_w%"/>
+				<data name="tw_bh_pin"/>
+				<action function="page">bhlock_gesture_set2</action>
+			</patternpassword>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock_settings</action>
+			</action>
+		</page>
+
+		<page name="bhlock_gesture_set2">
+			<template name="page"/>
+			<text style="text_l">
+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+				<text>Recovery Lock</text>
+			</text>
+			<text style="text_m_accent">
+				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+				<text>Draw pattern again:</text>
+			</text>
+			<patternpassword>
+				<placement x="%pattern_x%" y="%row5_y%" w="%pattern_size%" h="%pattern_size%"/>
+				<dot color="%fileselector_linecolor%" activecolor="%accent_color%" radius="%pattern_dot_dia%"/>
+				<line color="%fileselector_linecolor%" width="%pattern_line_w%"/>
+				<data name="tw_bh_pin2"/>
+				<action function="page">bhlock_set_try</action>
+			</patternpassword>
+			<action>
+				<touch key="back"/>
+				<action function="page">bhlock_settings</action>
+			</action>
+		</page>
+
+		<page name="bhlock_set_try">
+			<template name="page"/>
+			<action>
+				<action function="bhlock">set</action>
+			</action>
+			<action>
+				<condition var1="tw_bh_set_result" var2="1"/>
+				<action function="page">bhlock_settings</action>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_set_result" var2="0"/>
+					<condition var1="tw_bh_newtype_num" var2="1"/>
+				</conditions>
+				<action function="page">bhlock_set_pw</action>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_set_result" var2="0"/>
+					<condition var1="tw_bh_newtype_num" var2="2"/>
+				</conditions>
+				<action function="page">bhlock_gesture_set</action>
+			</action>
+			<action>
+				<conditions>
+					<condition var1="tw_bh_set_result" var2="0"/>
+					<condition var1="tw_bh_newtype_num" var2="0"/>
+				</conditions>
+				<action function="page">bhlock_set</action>
+			</action>
+		</page>
+

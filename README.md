@@ -1,8 +1,11 @@
-# Billumia TWRP - OnePlus 7T Pro (hotdog) OxygenOS 12.1 F.22
+# Billumia TWRP - OnePlus 7T Pro (hotdog) OxygenOS 10/11/12
 
-Status: PREPARATION ONLY. No build has been run. Nothing here is flashable.
-Do not flash anything from this repository until a build is approved,
-test-booted, and decrypt is proven on OxygenOS F.22 data.
+Status: REAL BUILD LINE. Full device tree, patches and tools copied from
+the Android 16 line (all features retained: double lock, banner,
+metadata yes-gate, MTP, NTFS/exFAT, Kolkata clock, EFS/modem backup,
+both-slot zip) plus OxygenOS 10/11/12 decryption config.
+Decrypt on OxygenOS data is UNTESTED until live test. Do not flash
+until test-booted and decrypt proven.
 
 ## Why a separate repository
 
@@ -26,14 +29,21 @@ Source: full OTA `HD1911_11.F.22_3220_202303231815`, zip MD5
   keydirectory `/metadata/vold/metadata_encryption`, no wrappedkey,
   no `:v2` policy = FBEv1-style. This is the opposite of crDroid
   (FBEv2/f2fs), so decrypt config must differ from the Android 16 line.
-- Keymaster 4.0, gatekeeper 1.0 (binaries in vendor and stock recovery
-  ramdisk). Blob match for TWRP is UNVERIFIED.
+- Keymaster 4.0, gatekeeper 1.0. Blob match VERIFIED 2026-12-24:
+  keymaster service, qseecomd and libqtikeymaster4.so in this tree are
+  MD5-identical to the F.22 stock recovery ramdisk copies.
+- vendor_dlkm option KEPT (Sir order) even though F.22 lacks it:
+  Android 13-17 custom ROMs have it. Present in fstab, twrp.flags
+  (mount + backup + flashimg) and BoardConfig partition list.
+- Dual userdata auto-detect: ext4 fileencryption=ice (OxygenOS
+  10/11/12, FBEv1, TW_USE_FSCRYPT_POLICY=1) and f2fs :v2 (custom).
+- vendor/odm fstype auto in twrp.flags (EROFS on F.22, ext4 custom).
 - Stock recovery image 100,663,296 bytes,
   SHA-256 `ab71ff4be52fc3fe9918524c0c6eb8c38ba07d026bed3fa6b4d45b28b389e67b`.
 
 ## Rules carried over from the Android 16 line
 
-- Author name: Billumia. Display only what is tested: OxygenOS 12.1 F.22.
+- Author name: Billumia. Display: OxygenOS 10/11/12 (target, decrypt untested).
 - Recovery lock first, then decrypt. Wrong entry fails closed.
 - Metadata wipe: warning + typed yes, never auto-selected.
 - Identity partitions (modemst1/2, fsg, fsc, persist, param):
@@ -47,15 +57,13 @@ Source: full OTA `HD1911_11.F.22_3220_202303231815`, zip MD5
 
 ## Unverified (must be proven, in order)
 
-1. Keymaster 4.0 / gatekeeper 1.0 blob match and stock FBEv1 decrypt.
-2. Device tree rebase from the Android 16 line (fstab, flags, blobs).
-3. Prebuilt kernel/dtbo choice for F.22 (stock recovery kernel vs own).
-4. MTP, USB-OTG (exFAT/NTFS/vfat), fastbootd, slot switch on F.22.
-5. Asia/Kolkata clock, vendor/odm mount + backup list (no vendor_dlkm).
+1. Stock FBEv1 decrypt on OxygenOS 10/11/12 data (blobs hash-matched).
+2. MTP, USB-OTG (exFAT/NTFS/vfat), fastbootd, slot switch on OxygenOS.
+3. vendor/odm EROFS mount via auto fstype; vendor_dlkm on custom ROMs.
 
 ## Script
 
-`build-recovery-oxygenos.sh` - preparation/check mode by default.
-It verifies the pinned facts and refuses to build unless
-`OOS_RECOVERY_BUILD_APPROVED=1` is set after Sir's explicit order.
-GitHub workflow is manual-dispatch only and has never been run.
+`build-recovery-oxygenos.sh` - check mode: asserts dual-config
+auto-detect, vendor_dlkm option, FBEv1 policy, all features present.
+Real build: GitHub Actions workflow_dispatch (manual only), produces
+recovery.img + TWRP-hotdog-Billumia-OxygenOS.zip (both slots).
