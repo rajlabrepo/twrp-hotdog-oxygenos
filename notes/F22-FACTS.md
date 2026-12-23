@@ -27,3 +27,17 @@ Keymaster 4.0, gatekeeper 1.0. Decrypt UNPROVEN.
 Base recovery line (do not modify): rajlabrepo/twrp-hotdog
 commit 78785c9edb3db204651552b73da8bb1f7a47fc5d (Android 16 / crDroid,
 FBEv2/f2fs). OxygenOS changes must land here, never there.
+
+Official TWRP reference (Sir point, 2026-12-24): TeamWin
+android_device_oneplus_hotdog branch android-11 (official hotdog
+Android 10/11 stock+custom) commit 55d7d4e. Its decryption config:
+TW_INCLUDE_CRYPTO/FBE, TW_INCLUDE_FBE_METADATA_DECRYPT,
+TW_USE_FSCRYPT_POLICY=1, BOARD_USES_METADATA_PARTITION, userdata ext4
+fileencryption=ice keydirectory=/metadata/vold/metadata_encryption,
+qcom_decrypt + qcom_decrypt_fbe, keymaster@4.0/gatekeeper@1.0
+services, ro.crypto.set_dun=true, vendor.gatekeeper.disable_spu=true.
+This tree matches all of those (policy set to 1, set_dun added);
+keymaster/gatekeeper service binaries MD5-identical to official tree
+and to F.22 stock ramdisk. Android 12 (F.22) is our extension on top:
+same FBEv1 config, EROFS vendor/odm auto fstype, vendor_dlkm option
+kept for custom ROMs. Decrypt still UNTESTED live.
