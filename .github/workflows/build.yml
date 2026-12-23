@@ -1,0 +1,12 @@
+name: OxygenOS recovery preparation check
+# Manual only. Never runs on push. A real build job will be added
+# only after Sir's explicit build order.
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparation check (no build)
+        run: bash build-recovery-oxygenos.sh
