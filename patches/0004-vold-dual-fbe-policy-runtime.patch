@@ -38,7 +38,7 @@ ice data needs DUN, custom FBEv2 data must not get it).
 +        for (auto* entry : GetEntriesForMountPoint(&fstab_default, mount_point)) {
 +            EncryptionOptions entry_options;
 +            if (ParseOptions(entry->encryption_options, &entry_options) &&
-+                entry_options.version == bh_policy) {
++                static_cast<int>(entry_options.version) == bh_policy) {
 +                data_rec = entry;
 +                break;
 +            }
@@ -50,7 +50,7 @@ ice data needs DUN, custom FBEv2 data must not get it).
 +                   << data_rec->encryption_options;
 +        return false;
 +    }
-+    if ((bh_policy == 1 || bh_policy == 2) && bh_options.version != bh_policy) {
++    if ((bh_policy == 1 || bh_policy == 2) && static_cast<int>(bh_options.version) != bh_policy) {
 +        LOG(ERROR) << "Billumia: bh.fbe.policy=" << bh_policy << " but fstab entry is policy v"
 +                   << bh_options.version << "; refusing wrong-policy decrypt try";
 +        return false;
@@ -100,7 +100,7 @@ ice data needs DUN, custom FBEv2 data must not get it).
 +        for (auto* candidate : GetEntriesForMountPoint(&fstab_default, DATA_MNT_POINT)) {
 +            EncryptionOptions candidate_options;
 +            if (ParseOptions(candidate->encryption_options, &candidate_options) &&
-+                candidate_options.version == bh_policy) {
++                static_cast<int>(candidate_options.version) == bh_policy) {
 +                entry = candidate;
 +                break;
 +            }
@@ -111,7 +111,7 @@ ice data needs DUN, custom FBEv2 data must not get it).
                     << entry->encryption_options;
          return false;
      }
-+    if ((bh_policy == 1 || bh_policy == 2) && options->version != bh_policy) {
++    if ((bh_policy == 1 || bh_policy == 2) && static_cast<int>(options->version) != bh_policy) {
 +        LOG(ERROR) << "Billumia: bh.fbe.policy=" << bh_policy << " but fstab entry is policy v"
 +                   << options->version << "; refusing wrong-policy key install";
 +        return false;
