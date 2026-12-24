@@ -33,7 +33,7 @@ ice data needs DUN, custom FBEv2 data must not get it).
          LOG(ERROR) << "Failed to get data_rec for " << mount_point;
          return false;
      }
-+    unsigned int bh_policy = android::base::GetUintProperty<unsigned int>("bh.fbe.policy", 0);
++    int bh_policy = android::base::GetIntProperty("bh.fbe.policy", 0);
 +    if (bh_policy == 1 || bh_policy == 2) {
 +        for (auto* entry : GetEntriesForMountPoint(&fstab_default, mount_point)) {
 +            EncryptionOptions entry_options;
@@ -95,7 +95,7 @@ ice data needs DUN, custom FBEv2 data must not get it).
 +    // was detected before decrypt, select the matching /data entry and
 +    // refuse a mismatch here, before any caller can install a storage
 +    // key with the wrong policy. Read-only check only.
-+    unsigned int bh_policy = android::base::GetUintProperty<unsigned int>("bh.fbe.policy", 0);
++    int bh_policy = android::base::GetIntProperty("bh.fbe.policy", 0);
 +    if (bh_policy == 1 || bh_policy == 2) {
 +        for (auto* candidate : GetEntriesForMountPoint(&fstab_default, DATA_MNT_POINT)) {
 +            EncryptionOptions candidate_options;
