@@ -348,12 +348,12 @@ s = s.replace('{@twrp_header=Team Win Recovery Project}',
               'Billumia TWRP Recovery', 1)
 assert '<text>%tw_version%</text>' in s
 s = s.replace('<text>%tw_version%</text>',
-              '<text>%tw_version%  OxygenOS 10/11/12</text>', 1)
+              '<text>%tw_version%  OxygenOS + Custom</text>', 1)
 p.write_text(s); print('header support line OK')
 p = rec / 'twrp.cpp'; s = p.read_text()
 old = 'printf("Starting TWRP %s-%s on %s (pid %d)\\n", TW_VERSION_STR, TW_GIT_REVISION, ctime(&StartupTime), getpid());'
 assert old in s
-s = s.replace(old, old + '\n\tprintf("Billumia build for hotdog, OxygenOS 10/11/12 target (decrypt untested), TWRP android-12.1 base branch\\n");', 1)
+s = s.replace(old, old + '\n\tprintf("Billumia build for hotdog, OxygenOS + Custom (decrypt untested), TWRP android-12.1 base branch\\n");', 1)
 p.write_text(s); print('base branch log OK')
 
 # 17. Timing log + PIN freeze fix. Log shows heavy work right after unlock
@@ -468,7 +468,7 @@ static void bh_staged_enable() {
 assert old in s and 'bh_timing' not in s
 s = s.replace(old, new, 1)
 # boot-start right after Starting TWRP line (section 16 added a printf after)
-old = 'printf("Billumia build for hotdog, OxygenOS 10/11/12 target (decrypt untested), TWRP android-12.1 base branch\\n");'
+old = 'printf("Billumia build for hotdog, OxygenOS + Custom (decrypt untested), TWRP android-12.1 base branch\\n");'
 assert old in s
 s = s.replace(old, old + '\n\tbh_timing("boot-start");', 1)
 # lock gate start/unlocked around hard loop (section 4c)

@@ -1,0 +1,123 @@
+Billumia dual FBE policy runtime detect (OxygenOS + Custom)
+
+Detect FBE policy from fstab encryption_options metadata (not fstype
+alone), preset via bh.fbe.policy when the detect script ran, reset
+the property before every decrypt try, refuse wrong-policy key
+install, and derive set_dun from the detected policy (stock FBEv1
+ice data needs DUN, custom FBEv2 data must not get it).
+
+--- a/MetadataCrypt.cpp
++++ b/MetadataCrypt.cpp
+@@ -48,6 +48,7 @@
+ namespace vold {
+ 
+ using android::fs_mgr::FstabEntry;
++using android::fs_mgr::GetEntriesForMountPoint;
+ using android::fs_mgr::GetEntryForMountPoint;
+ using android::vold::KeyBuffer;
+ using namespace android::dm;
+@@ -237,11 +238,51 @@
+         }
+     }
+ 
++    // Billumia dual FBE policy (OxygenOS + Custom): detect the policy
++    // from the FBE metadata in the fstab entry itself (fileencryption
++    // options), never from fstype alone. bh.fbe.policy may be preset by
++    // the detect script; when set, pick the matching /data entry and
++    // refuse a mismatch instead of trying a key with the wrong policy.
++    // The property is reset on every call, before any dm/key work, so a
++    // failed try never leaks state into the next one. Read-only: this
++    // only chooses options, it never installs a key or sets a policy.
+     auto data_rec = GetEntryForMountPoint(&fstab_default, mount_point);
+     if (!data_rec) {
+         LOG(ERROR) << "Failed to get data_rec for " << mount_point;
+         return false;
+     }
++    unsigned int bh_policy = android::base::GetUintProperty<unsigned int>("bh.fbe.policy", 0);
++    if (bh_policy == 1 || bh_policy == 2) {
++        for (auto* entry : GetEntriesForMountPoint(&fstab_default, mount_point)) {
++            EncryptionOptions entry_options;
++            if (ParseOptions(entry->encryption_options, &entry_options) &&
++                entry_options.version == bh_policy) {
++                data_rec = entry;
++                break;
++            }
++        }
++    }
++    EncryptionOptions bh_options;
++    if (!ParseOptions(data_rec->encryption_options, &bh_options)) {
++        LOG(ERROR) << "Billumia: unable to parse encryption options for " << mount_point << ": "
++                   << data_rec->encryption_options;
++        return false;
++    }
++    if ((bh_policy == 1 || bh_policy == 2) && bh_options.version != bh_policy) {
++        LOG(ERROR) << "Billumia: bh.fbe.policy=" << bh_policy << " but fstab entry is policy v"
++                   << bh_options.version << "; refusing wrong-policy decrypt try";
++        return false;
++    }
++    bh_policy = bh_options.version;
++    android::base::SetProperty("bh.fbe.policy", std::to_string(bh_policy));
++    // Stock OxygenOS (FBEv1, fileencryption=ice) metadata encryption was
++    // created with DUN set; custom FBEv2 data was not. A static
++    // ro.crypto.set_dun=true breaks FBEv2 mount (EINVAL after metadata
++    // decrypt), so derive it from the detected policy on every try.
++    bool bh_set_dun = (bh_policy == 1);
++    android::base::SetProperty("bh.fbe.set_dun", bh_set_dun ? "true" : "false");
++    LOG(INFO) << "Billumia: detected FBE policy v" << bh_policy << " for " << mount_point
++              << " (fs_type=" << fs_type << ", set_dun=" << bh_set_dun << ")";
+ 
+     // AOSP semantics: dm-default-key options format comes from the ROM
+     // property, not the FBE policy version. Devices that shipped on
+@@ -261,7 +302,7 @@
+         options.use_legacy_options_format = true;
+         if (is_metadata_wrapped_key_supported())
+             options.use_hw_wrapped_key = true;
+-        options.set_dun = android::base::GetBoolProperty("ro.crypto.set_dun", false);
++        options.set_dun = bh_set_dun;  // Billumia: detected policy, see above
+         if (!options.set_dun && data_rec->fs_mgr_flags.checkpoint_blk) {
+             LOG(ERROR)
+                     << "Block checkpoints and metadata encryption require ro.crypto.set_dun option";
+--- a/FsCrypt.cpp
++++ b/FsCrypt.cpp
+@@ -66,6 +66,7 @@
+ using android::base::Realpath;
+ using android::base::StartsWith;
+ using android::base::StringPrintf;
++using android::fs_mgr::GetEntriesForMountPoint;
+ using android::fs_mgr::GetEntryForMountPoint;
+ using android::vold::BuildDataPath;
+ using android::vold::IsDotOrDotDot;
+@@ -247,11 +248,33 @@
+         LOG(ERROR) << "No mount point entry for " << DATA_MNT_POINT;
+         return false;
+     }
++    // Billumia dual FBE policy (OxygenOS + Custom): when bh.fbe.policy
++    // was detected before decrypt, select the matching /data entry and
++    // refuse a mismatch here, before any caller can install a storage
++    // key with the wrong policy. Read-only check only.
++    unsigned int bh_policy = android::base::GetUintProperty<unsigned int>("bh.fbe.policy", 0);
++    if (bh_policy == 1 || bh_policy == 2) {
++        for (auto* candidate : GetEntriesForMountPoint(&fstab_default, DATA_MNT_POINT)) {
++            EncryptionOptions candidate_options;
++            if (ParseOptions(candidate->encryption_options, &candidate_options) &&
++                candidate_options.version == bh_policy) {
++                entry = candidate;
++                break;
++            }
++        }
++    }
+     if (!ParseOptions(entry->encryption_options, options)) {
+         LOG(ERROR) << "Unable to parse encryption options for " << DATA_MNT_POINT ": "
+                    << entry->encryption_options;
+         return false;
+     }
++    if ((bh_policy == 1 || bh_policy == 2) && options->version != bh_policy) {
++        LOG(ERROR) << "Billumia: bh.fbe.policy=" << bh_policy << " but fstab entry is policy v"
++                   << options->version << "; refusing wrong-policy key install";
++        return false;
++    }
++    android::base::SetProperty("bh.fbe.policy", std::to_string(options->version));
++    LOG(INFO) << "Billumia: FBE policy v" << options->version << " for " << DATA_MNT_POINT;
+     if ((options->flags & FSCRYPT_POLICY_FLAG_IV_INO_LBLK_32) &&
+         !IsEmmcStorage(entry->blk_device)) {
+         LOG(ERROR) << "The emmc_optimized encryption flag is only allowed on eMMC storage.  Remove "

@@ -48,4 +48,10 @@ case $project in
 
 esac
 
+# Billumia: preset FBE policy for dual OxygenOS + Custom decrypt.
+# Read-only detect; vold patch 0004 re-detects and resets per try.
+if [ -f /system/bin/bh-fbe-detect.sh ]; then
+    sh /system/bin/bh-fbe-detect.sh
+fi
+
 exit 0

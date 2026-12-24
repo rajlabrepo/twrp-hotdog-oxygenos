@@ -42,7 +42,7 @@ need 'vendor_dlkm' "$BOARD"
 need '^/vendor[[:space:]]*auto' "$FLAGS"
 need '^/odm[[:space:]]*auto' "$FLAGS"
 
-need 'TW_USE_FSCRYPT_POLICY := 1' "$BOARD"
+need 'TW_USE_FSCRYPT_POLICY := 2' "$BOARD"
 need 'TW_INCLUDE_CRYPTO_FBE := true' "$BOARD"
 need 'TW_INCLUDE_FBE_METADATA_DECRYPT := true' "$BOARD"
 need 'BOARD_USES_QCOM_FBE_DECRYPTION := true' "$BOARD"
@@ -53,6 +53,8 @@ for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
          patches/0001-vold-metadata-options-format-from-prop.patch \
          patches/0002-twrp-resetprops-options-format-default-1.patch \
          patches/0003-libfscrypt-bypass-policy-ioctl.patch \
+         patches/0004-vold-dual-fbe-policy-runtime.patch \
+         device-tree/recovery/root/system/bin/bh-fbe-detect.sh \
          device-tree/prebuilt/Image device-tree/prebuilt/Dtb \
          device-tree/prebuilt/Dtbo \
          device-tree/recovery/root/system/bin/android.hardware.keymaster@4.0-service-qti \
@@ -60,11 +62,13 @@ for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
          device-tree/recovery/root/system/bin/qseecomd; do
   [ -f "$f" ] || die "missing file: $f"
 done
-need 'OxygenOS 10/11/12' tools/apply-fixes.py
+need 'OxygenOS + Custom' tools/apply-fixes.py
+need 'bh.fbe.policy' patches/0004-vold-dual-fbe-policy-runtime.patch
+need 'ro.crypto.set_dun=true' device-tree/system.prop
 need 'recovery_a' tools/make-flashable-zip.sh
 need 'recovery_b' tools/make-flashable-zip.sh
 
 log "Check passed: dual userdata auto-detect, vendor_dlkm option kept,"
-log "FBEv1 policy, all carried-over features present."
+log "Dual FBE policy runtime detect (patch 0004), all features present."
 log "Build: GitHub Actions workflow_dispatch (manual only)."
 log "Decrypt on OxygenOS 10/11/12 remains UNTESTED until live test."
