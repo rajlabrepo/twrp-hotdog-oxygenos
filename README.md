@@ -1,11 +1,15 @@
-# Billumia TWRP - OnePlus 7T Pro (hotdog) OxygenOS 10/11/12
+# Billumia TWRP - OnePlus 7T Pro (hotdog) OxygenOS + Custom
 
-Status: REAL BUILD LINE. Full device tree, patches and tools copied from
-the Android 16 line (all features retained: double lock, banner,
-metadata yes-gate, MTP, NTFS/exFAT, Kolkata clock, EFS/modem backup,
-both-slot zip) plus OxygenOS 10/11/12 decryption config.
-Decrypt on OxygenOS data is UNTESTED until live test. Do not flash
-until test-booted and decrypt proven.
+Status: REAL BUILD LINE. Display "OxygenOS + Custom": dual-FBE runtime
+detect (patch 0004) decrypts custom FBEv2 data (live-proven on crDroid
+Android 16, 2026-12-25) and targets stock OxygenOS FBEv1 data, which
+remains UNTESTED until live test on OxygenOS. Full device tree, patches
+and tools copied from the Android 16 line (all features retained:
+double lock, banner, metadata yes-gate, MTP, NTFS/exFAT, Kolkata clock,
+EFS/modem backup, both-slot zip). Do not flash until test-booted and
+decrypt proven for your ROM. Clone/tied profile data cannot be
+decrypted separately in recovery (patch 0005): it unlocks with the main
+user in system and is excluded from backup with a clear warning.
 
 ## Why a separate repository
 
@@ -43,7 +47,7 @@ Source: full OTA `HD1911_11.F.22_3220_202303231815`, zip MD5
 
 ## Rules carried over from the Android 16 line
 
-- Author name: Billumia. Display: OxygenOS 10/11/12 (target, decrypt untested).
+- Author name: Billumia. Display: OxygenOS + Custom (custom decrypt proven, OxygenOS FBEv1 untested).
 - Recovery lock first, then decrypt. Wrong entry fails closed.
 - Metadata wipe: warning + typed yes, never auto-selected.
 - Identity partitions (modemst1/2, fsg, fsc, persist, param):

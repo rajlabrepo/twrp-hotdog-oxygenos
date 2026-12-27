@@ -1,0 +1,188 @@
+Billumia patch 0005: clone/tied profile handling + decrypt_users back fix
+
+Clone profiles share the parent credential; Android generates a random
+profile password the user never sees (gatekeeper.profile.key, parent-auth
+bound), so no typeable secret exists. Detect clone/tied users
+(gatekeeper.profile.key or profile.CLONE user type), never show a fake
+password prompt for them, never burn gatekeeper attempts auto-trying
+them, and say plainly on the multiuser warning that clone app data is
+not included (backup already excludes undecrypted user dirs). Also fix
+Decrypt Users Back going to Advanced instead of the entry page, and the
+portrait multiuser slider typo.
+
+diff -ruN a/gui/listbox.cpp b/gui/listbox.cpp
+--- a/gui/listbox.cpp	2026-12-27 04:24:53.162974543 +0000
++++ b/gui/listbox.cpp	2026-12-27 04:25:21.305462939 +0000
+@@ -87,7 +87,7 @@
+ 			std::vector<users_struct>::iterator iter;
+ 			std::vector<users_struct>* Users_List = PartitionManager.Get_Users_List();
+ 			for (iter = Users_List->begin(); iter != Users_List->end(); iter++) {
+-				if (!(*iter).isDecrypted) {
++				if (!(*iter).isDecrypted && !(*iter).isCloneProfile) { // Billumia patch 0005: never prompt clone profile
+ 					ListItem data;
+ 					data.displayName = (*iter).userName;
+ 					data.variableValue = (*iter).userId;
+@@ -159,7 +159,7 @@
+ 		std::vector<users_struct>::iterator iter;
+ 		std::vector<users_struct>* Users_List = PartitionManager.Get_Users_List();
+ 		for (iter = Users_List->begin(); iter != Users_List->end(); iter++) {
+-			if (!(*iter).isDecrypted) {
++			if (!(*iter).isDecrypted && !(*iter).isCloneProfile) { // Billumia patch 0005: never prompt clone profile
+ 				ListItem data;
+ 				data.displayName = (*iter).userName;
+ 				data.variableValue = (*iter).userId;
+diff -ruN a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
+--- a/gui/theme/common/landscape.xml	2026-12-27 04:24:53.174974544 +0000
++++ b/gui/theme/common/landscape.xml	2026-12-27 04:25:21.308861990 +0000
+@@ -1821,9 +1821,18 @@
+ 				<text>{@multiuser_warning2=Backup/restore operations may fail!}</text>
+ 			</text>
+ 
++			<text style="text_m">
++				<placement x="%center_x%" y="%row10_y%" placement="5"/>
++				<conditions>
++					<condition var1="tw_clone_user_locked" var2="1"/>
++				</conditions>
++				<text>{@clone_user_note=Clone profile unlocks with main user in system; its app data is not included.}</text>
++			</text>
++
+ 			<button style="main_button_m">
+ 				<placement x="%col1_x_left%" y="%row15a_y%"/>
+ 				<text>{@decrypt_users=Decrypt Users}</text>
++				<action function="set">tw_decrypt_users_return=multiuser_warning</action>
+ 				<action function="page">decrypt_users</action>
+ 			</button>
+ 
+@@ -3752,6 +3761,7 @@
+ 					</conditions>
+ 					<actions>
+ 						<action function="set">tw_crypto_user_id=</action>
++						<action function="set">tw_decrypt_users_return=advanced</action>
+ 						<action function="page">decrypt_users</action>
+ 					</actions>
+ 				</listitem>
+@@ -5936,7 +5946,7 @@
+ 
+ 			<action>
+ 				<touch key="back"/>
+-				<action function="page">advanced</action>
++				<action function="page">%tw_decrypt_users_return%</action>
+ 			</action>
+ 		</page>
+ 
+diff -ruN a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
+--- a/gui/theme/common/portrait.xml	2026-12-27 04:24:53.168974544 +0000
++++ b/gui/theme/common/portrait.xml	2026-12-27 04:25:21.307511233 +0000
+@@ -1798,13 +1798,22 @@
+ 				<text>{@multiuser_warning2=Backup/restore operations may fail!}</text>
+ 			</text>
+ 
++			<text style="text_m">
++				<placement x="%center_x%" y="%row10_y%" placement="5"/>
++				<conditions>
++					<condition var1="tw_clone_user_locked" var2="1"/>
++				</conditions>
++				<text>{@clone_user_note=Clone profile unlocks with main user in system; its app data is not included.}</text>
++			</text>
++
+ 			<button style="main_button_half_height_full_width">
+ 				<placement x="%indent%" y="%row18a_y%"/>
+ 				<text>{@decrypt_users=Decrypt Users}</text>
++				<action function="set">tw_decrypt_users_return=multiuser_warning</action>
+ 				<action function="page">decrypt_users</action>
+ 			</button>
+ 
+-			<slider>>
++			<slider>
+ 				<text>{@multiuser_warning_accept=Continue Anyway}</text>
+ 				<actions>
+ 					<action function="set">tw_multiuser_warning_accepted=1</action>
+@@ -3920,6 +3929,7 @@
+ 					</conditions>
+ 					<actions>
+ 						<action function="set">tw_crypto_user_id=</action>
++						<action function="set">tw_decrypt_users_return=advanced</action>
+ 						<action function="page">decrypt_users</action>
+ 					</actions>
+ 				</listitem>
+@@ -5710,7 +5720,7 @@
+ 
+ 			<action>
+ 				<touch key="back"/>
+-				<action function="page">advanced</action>
++				<action function="page">%tw_decrypt_users_return%</action>
+ 			</action>
+ 		</page>
+ 
+diff -ruN a/partitionmanager.cpp b/partitionmanager.cpp
+--- a/partitionmanager.cpp	2026-12-27 04:24:53.157974543 +0000
++++ b/partitionmanager.cpp	2026-12-27 04:25:21.305303340 +0000
+@@ -2051,6 +2051,22 @@
+ 				}
+ 			}
+ 
++			// Billumia patch 0005: clone/tied profiles share the parent
++			// credential; Android generates a random profile password the
++			// user never sees (gatekeeper.profile.key, parent-auth bound).
++			// There is no typeable secret, so recovery must never prompt
++			// for one and must never burn gatekeeper attempts on it.
++			user.isCloneProfile = false;
++			if (userId != 0) {
++				string profile_key = "/data/system/users/" + to_string(userId) + "/gatekeeper.profile.key";
++				if (TWFunc::Path_Exists(profile_key))
++					user.isCloneProfile = true;
++				if (userFile != NULL && string(userFile).find("profile.CLONE") != string::npos)
++					user.isCloneProfile = true;
++			}
++			if (user.isCloneProfile)
++				LOGINFO("User %d is a clone/tied profile; no separate credential prompt.\n", userId);
++
+ 			string filename;
+ 			user.type = android::keystore::Get_Password_Type(userId, filename);
+ 
+@@ -2086,8 +2102,13 @@
+ void TWPartitionManager::Check_Users_Decryption_Status() {
+ #ifdef TW_INCLUDE_FBE
+ 	int all_is_decrypted = 1;
++	int clone_locked = 0;
+ 	std::vector<users_struct>::iterator iter;
+ 	for (iter = Users_List.begin(); iter != Users_List.end(); iter++) {
++		if (!(*iter).isDecrypted && (*iter).isCloneProfile)
++			clone_locked = 1;
++	}
++	for (iter = Users_List.begin(); iter != Users_List.end(); iter++) {
+ 		if (!(*iter).isDecrypted) {
+ 			LOGINFO("User %s is not decrypted.\n", (*iter).userId.c_str());
+ 			all_is_decrypted = 0;
+@@ -2100,6 +2121,7 @@
+ 		property_set("twrp.all.users.decrypted", "true");
+ 	} else
+ 		DataManager::SetValue("tw_all_users_decrypted", "0");
++	DataManager::SetValue("tw_clone_user_locked", clone_locked);
+ #endif
+ }
+ 
+@@ -2149,6 +2171,12 @@
+ 				for (iter = Users_List.begin(); iter != Users_List.end(); iter++) {
+ 					if ((*iter).userId == "0" || (*iter).isDecrypted)
+ 						continue;
++					if ((*iter).isCloneProfile) {
++						// Billumia patch 0005: no typeable credential exists;
++						// wrong attempts only burn gatekeeper throttling.
++						gui_msg(Msg("clone_user_skip=Clone profile user {1} unlocks with the main user in system; skipping separate decrypt.")(atoi((*iter).userId.c_str())));
++						continue;
++					}
+ 
+ 					int tmp_user_id = atoi((*iter).userId.c_str());
+ 					gui_msg(Msg("decrypting_user_fbe=Attempting to decrypt FBE for user {1}...")(tmp_user_id));
+diff -ruN a/partitions.hpp b/partitions.hpp
+--- a/partitions.hpp	2026-12-27 04:24:53.151974543 +0000
++++ b/partitions.hpp	2026-12-27 04:25:21.303975635 +0000
+@@ -312,6 +312,7 @@
+ 	std::string userName;
+ 	int type;
+ 	bool isDecrypted;
++	bool isCloneProfile = false; // Billumia patch 0005: tied/clone profile, no typeable credential
+ };
+ 
+ class TWPartitionManager

@@ -54,6 +54,7 @@ for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
          patches/0002-twrp-resetprops-options-format-default-1.patch \
          patches/0003-libfscrypt-bypass-policy-ioctl.patch \
          patches/0004-vold-dual-fbe-policy-runtime.patch \
+         patches/0005-twrp-clone-profile-no-fake-prompt.patch \
          device-tree/recovery/root/system/bin/bh-fbe-detect.sh \
          device-tree/prebuilt/Image device-tree/prebuilt/Dtb \
          device-tree/prebuilt/Dtbo \
@@ -64,6 +65,8 @@ for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
 done
 need 'OxygenOS + Custom' tools/apply-fixes.py
 need 'bh.fbe.policy' patches/0004-vold-dual-fbe-policy-runtime.patch
+need 'isCloneProfile' patches/0005-twrp-clone-profile-no-fake-prompt.patch
+need 'tw_decrypt_users_return' patches/0005-twrp-clone-profile-no-fake-prompt.patch
 need 'ro.crypto.set_dun=true' device-tree/system.prop
 need 'recovery_a' tools/make-flashable-zip.sh
 need 'recovery_b' tools/make-flashable-zip.sh
