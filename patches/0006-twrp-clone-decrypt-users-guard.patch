@@ -1,0 +1,146 @@
+Billumia patch 0006: clone strings route fix + Decrypt Users invalid flow
+
+Patch 0005 live test bugs: clone_user_note/clone_user_skip string
+resources missing (strings added via tools/apply-fixes.py en.xml), and
+Decrypt Users could still reach a credential pad for clone/invalid
+user (stale tw_crypto_user_id, User ID not found, pattern failed).
+Add tw_has_decryptable_user, show Decrypt Users only when a real
+decryptable user exists, clear stale id on warning entry, and guard
+both gui decrypt action and Decrypt_Device so clone/invalid users
+never burn gatekeeper attempts. Actual clone keystore unlock is
+still a separate future patch.
+
+diff --git a/gui/action.cpp b/gui/action.cpp
+index 0d09400..bcb30b7 100755
+--- a/gui/action.cpp
++++ b/gui/action.cpp
+@@ -1525,7 +1525,20 @@ int GUIAction::decrypt(std::string arg __unused)
+ 
+ 		if (DataManager::GetIntValue(TW_IS_FBE)) {  // for FBE
+ 			DataManager::GetValue("tw_crypto_user_id", userID);
++			// Billumia patch 0006 guard: empty/clone/invalid user must
++			// never reach a credential attempt (gatekeeper throttling).
++			bool bh_user_ok = false;
+ 			if (userID != "") {
++				std::vector<users_struct>* bh_users = PartitionManager.Get_Users_List();
++				for (auto bh_iter = bh_users->begin(); bh_iter != bh_users->end(); bh_iter++) {
++					if ((*bh_iter).userId == userID && !(*bh_iter).isCloneProfile)
++						bh_user_ok = true;
++				}
++			}
++			if (userID != "" && !bh_user_ok) {
++				gui_msg(Msg("clone_user_skip=Clone profile user {1} unlocks with the main user in system; skipping separate decrypt.")(atoi(userID.c_str())));
++				op_status = 1;
++			} else if (userID != "") {
+ 				op_status = PartitionManager.Decrypt_Device(Password, atoi(userID.c_str()));
+ 				if (userID != "0") {
+ 					if (op_status != 0)
+diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
+index bfb6fbc..852d545 100755
+--- a/gui/theme/common/landscape.xml
++++ b/gui/theme/common/landscape.xml
+@@ -1831,7 +1831,11 @@
+ 
+ 			<button style="main_button_m">
+ 				<placement x="%col1_x_left%" y="%row15a_y%"/>
++				<conditions>
++					<condition var1="tw_has_decryptable_user" var2="1"/>
++				</conditions>
+ 				<text>{@decrypt_users=Decrypt Users}</text>
++				<action function="set">tw_crypto_user_id=</action>
+ 				<action function="set">tw_decrypt_users_return=multiuser_warning</action>
+ 				<action function="page">decrypt_users</action>
+ 			</button>
+@@ -3757,7 +3761,7 @@
+ 				<listitem name="{@decrypt_users=Decrypt Users}">
+ 					<conditions>
+ 						<condition var1="tw_is_fbe" var2="1"/>
+-						<condition var1="tw_all_users_decrypted" var2="0"/>
++						<condition var1="tw_has_decryptable_user" var2="1"/>
+ 					</conditions>
+ 					<actions>
+ 						<action function="set">tw_crypto_user_id=</action>
+@@ -5933,6 +5937,9 @@ edi				<conditions>
+ 
+ 			<button style="main_button_half_width">
+ 				<placement x="%col2_x_right%" y="%row15a_y%"/>
++				<conditions>
++					<condition var1="tw_has_decryptable_user" var2="1"/>
++				</conditions>
+ 				<text>{@decrypt_users=Decrypt Users}</text>
+ 				<action function="set">tw_crypto_password=</action>
+ 				<action function="set">tw_password_fail=0</action>
+diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
+index 3c21886..5007c9e 100755
+--- a/gui/theme/common/portrait.xml
++++ b/gui/theme/common/portrait.xml
+@@ -1763,7 +1763,11 @@
+ 
+ 			<button style="main_button_half_height_full_width">
+ 				<placement x="%indent%" y="%row18a_y%"/>
++				<conditions>
++					<condition var1="tw_has_decryptable_user" var2="1"/>
++				</conditions>
+ 				<text>{@decrypt_users=Decrypt Users}</text>
++				<action function="set">tw_crypto_user_id=</action>
+ 				<action function="set">tw_decrypt_users_return=multiuser_warning</action>
+ 				<action function="page">decrypt_users</action>
+ 			</button>
+@@ -3880,7 +3884,7 @@
+ 				<listitem name="{@decrypt_users=Decrypt Users}">
+ 					<conditions>
+ 						<condition var1="tw_is_fbe" var2="1"/>
+-						<condition var1="tw_all_users_decrypted" var2="0"/>
++						<condition var1="tw_has_decryptable_user" var2="1"/>
+ 					</conditions>
+ 					<actions>
+ 						<action function="set">tw_crypto_user_id=</action>
+@@ -5662,6 +5666,9 @@
+ 
+ 			<button style="main_button_half_height">
+ 				<placement x="%center_x%" y="%row21a_y%"/>
++				<conditions>
++					<condition var1="tw_has_decryptable_user" var2="1"/>
++				</conditions>
+ 				<text>{@decrypt_users=Decrypt Users}</text>
+ 				<action function="set">tw_crypto_password=</action>
+ 				<action function="set">tw_password_fail=0</action>
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index 8c1c42c..40dc9eb 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -2103,10 +2103,13 @@ void TWPartitionManager::Check_Users_Decryption_Status() {
+ #ifdef TW_INCLUDE_FBE
+ 	int all_is_decrypted = 1;
+ 	int clone_locked = 0;
++	int has_decryptable_user = 0; // Billumia patch 0006
+ 	std::vector<users_struct>::iterator iter;
+ 	for (iter = Users_List.begin(); iter != Users_List.end(); iter++) {
+ 		if (!(*iter).isDecrypted && (*iter).isCloneProfile)
+ 			clone_locked = 1;
++		if (!(*iter).isDecrypted && !(*iter).isCloneProfile)
++			has_decryptable_user = 1; // Billumia patch 0006
+ 	}
+ 	for (iter = Users_List.begin(); iter != Users_List.end(); iter++) {
+ 		if (!(*iter).isDecrypted) {
+@@ -2122,6 +2125,7 @@ void TWPartitionManager::Check_Users_Decryption_Status() {
+ 	} else
+ 		DataManager::SetValue("tw_all_users_decrypted", "0");
+ 	DataManager::SetValue("tw_clone_user_locked", clone_locked);
++	DataManager::SetValue("tw_has_decryptable_user", has_decryptable_user); // Billumia patch 0006
+ #endif
+ }
+ 
+@@ -2150,6 +2154,12 @@ int TWPartitionManager::Decrypt_Device(string Password, int user_id) {
+ 		std::vector<users_struct>::iterator iter;
+ 		for (iter = Users_List.begin(); iter != Users_List.end(); iter++) {
+ 			if (atoi((*iter).userId.c_str()) == user_id && !(*iter).isDecrypted) {
++				if ((*iter).isCloneProfile) {
++					// Billumia patch 0006 guard: clone has no typeable
++					// credential; never attempt, never burn throttling.
++					gui_msg(Msg("clone_user_skip=Clone profile user {1} unlocks with the main user in system; skipping separate decrypt.")(user_id));
++					return 0;
++				}
+ 				user_need_decrypt = true;
+ 			}
+ 		}

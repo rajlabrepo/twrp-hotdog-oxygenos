@@ -575,3 +575,15 @@ new = """\t\t\t// Billumia: exact /data walk is seconds-long and boot
 assert old in s, 'data size defer block not found for cache upgrade'
 s = s.replace(old, new, 1)
 p.write_text(s); print('data size exact-walk cache OK')
+
+# Patch 0006: clone string resources. Patch 0005 used the names in theme
+# and code but never added en.xml entries, so every use logged
+# "string resource not found. Using default value."
+p = rec / 'gui/theme/common/languages/en.xml'; s = p.read_text()
+assert 'clone_user_note' not in s and 'clone_user_skip' not in s, 'clone strings already present'
+assert '</resources>' in s, 'en.xml </resources> anchor missing'
+s = s.replace('</resources>', '''\t<string name="clone_user_note">Clone profile unlocks with the main user in system; its app data is not included in backup.</string>
+\t<string name="clone_user_skip">Clone profile user {1} unlocks with the main user in system; skipping separate decrypt.</string>
+</resources>''', 1)
+assert 'clone_user_note' in s and 'clone_user_skip' in s
+p.write_text(s); print('patch 0006 clone strings OK')
