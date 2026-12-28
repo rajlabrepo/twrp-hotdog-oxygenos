@@ -11,9 +11,11 @@ s = s.replace('"CST6CDT,M3.2.0,M11.1.0"', '"IST-5:30"')
 s = s.replace('"CST6;CDT,M3.2.0,M11.1.0"', '"IST-5:30"')
 s = s.replace('mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");',
               'mPersist.SetValue(TW_TIME_ZONE_GUIDST, "0");')
-p.write_text(s); print('timezone IST-5:30 OK')
-
-# 2. Factory reset yes-type (portrait theme)
+# 2. Patch 0008: Factory Reset removed (Sir order 2026-12-28).
+#    It mounts /data and keeps encryption, so it fails whenever data
+#    is not decrypted and only confuses. Wipe keeps Advanced Wipe +
+#    Format Data. Remove the portrait slider; landscape slider is
+#    removed by patch 0008 theme hunk. No factoryreset_yes page.
 p = rec / 'gui/theme/common/portrait.xml'; s = p.read_text()
 old = """\t\t\t<slider>
 \t\t\t\t<text>{@swipe_factory_reset=Swipe to Factory Reset}</text>
@@ -26,41 +28,10 @@ old = """\t\t\t<slider>
 \t\t\t\t\t<action function="page">action_page</action>
 \t\t\t\t</actions>
 \t\t\t</slider>"""
-new = """\t\t\t<slider>
-\t\t\t\t<text>{@swipe_factory_reset=Swipe to Factory Reset}</text>
-\t\t\t\t<actions>
-\t\t\t\t\t<action function="set">tw_confirm_factory=</action>
-\t\t\t\t\t<action function="page">factoryreset_yes</action>
-\t\t\t\t</actions>
-\t\t\t</slider>"""
-assert old in s, 'factory slider not found'
-s = s.replace(old, new)
-anchor = '\t\t<page name="formatdata">'
-yespage = open(pathlib.Path(__file__).with_name('factory_yes_page.xml')).read()
-assert anchor in s
-s = s.replace(anchor, yespage + anchor, 1)
-p.write_text(s); print('factory yes-type OK')
-
-# 3. Factory Reset BUTTON (no slider) -> yes-type page
-p = rec / 'gui/theme/common/portrait.xml'; s = p.read_text()
-old = """\t\t\t<slider>
-\t\t\t\t<text>{@swipe_factory_reset=Swipe to Factory Reset}</text>
-\t\t\t\t<actions>
-\t\t\t\t\t<action function="set">tw_confirm_factory=</action>
-\t\t\t\t\t<action function="page">factoryreset_yes</action>
-\t\t\t\t</actions>
-\t\t\t</slider>"""
-new = """\t\t\t<button style="main_button_half_height_full_width">
-\t\t\t\t<placement x="%indent%" y="%row20_y%"/>
-\t\t\t\t<text>{@factory_reset_hdr=Factory Reset}</text>
-\t\t\t\t<actions>
-\t\t\t\t\t<action function="set">tw_confirm_factory=</action>
-\t\t\t\t\t<action function="page">factoryreset_yes</action>
-\t\t\t\t</actions>
-\t\t\t</button>"""
-assert old in s, 'factory slider (yes) not found'
-s = s.replace(old, new)
-p.write_text(s); print('factory button OK')
+assert old in s, 'factory slider not found for removal'
+s = s.replace(old, '')
+assert 'swipe_factory_reset' not in s and 'factoryreset_yes' not in s
+p.write_text(s); print('factory reset removed OK')
 
 # 4. Recovery double-lock (Billumia): own PIN gate before decrypt/main
 # 4a. GUI pages + Settings button
@@ -134,16 +105,14 @@ p = rec / 'gui/theme/common/portrait.xml'; s = p.read_text()
 anchor = '<listitem name="{@utcp6=(UTC +6) Almaty, Dhaka, Colombo}">TASHST-6;TASHDT</listitem>'
 assert anchor in s and 'Kolkata' not in s
 s = s.replace(anchor, '<listitem name="(UTC +5:30) Kolkata, New Delhi">IST-5;ISTDT</listitem>\n\t\t\t\t' + anchor, 1)
-# 6. Factory Reset spacing: half-height button is 192px; row18a+192 overlaps
-#    row20. Move Advanced/Format up to row17a, Factory down to row21a.
+# 6. Wipe button spacing (Patch 0008: Factory Reset gone, only
+#    Advanced Wipe + Format Data remain). Move both up to row17a.
 s = s.replace('<placement x="%indent%" y="%row18a_y%"/>\n\t\t\t\t<text>{@advanced_wipe_btn=Advanced Wipe}</text>',
               '<placement x="%indent%" y="%row17a_y%"/>\n\t\t\t\t<text>{@advanced_wipe_btn=Advanced Wipe}</text>', 1)
 s = s.replace('<placement x="%center_x%" y="%row18a_y%"/>\n\t\t\t\t<text>{@format_data_btn=Format Data}</text>',
               '<placement x="%center_x%" y="%row17a_y%"/>\n\t\t\t\t<text>{@format_data_btn=Format Data}</text>', 1)
-s = s.replace('<placement x="%indent%" y="%row20_y%"/>\n\t\t\t\t<text>{@factory_reset_hdr=Factory Reset}</text>',
-              '<placement x="%indent%" y="%row21a_y%"/>\n\t\t\t\t<text>{@factory_reset_hdr=Factory Reset}</text>', 1)
 assert 'Kolkata, New Delhi' in s
-p.write_text(s); print('timezone list + factory spacing OK')
+p.write_text(s); print('timezone list + wipe spacing OK')
 
 # 7. Advanced Wipe: logical (super) partitions must stay wipeable in GUI.
 #    Prepare_Super_Volume called Set_Can_Be_Wiped(false), overriding
@@ -328,9 +297,9 @@ new = """\t\t\t\t\t<action function="set">tw_complete_text1={@wipe_complete=Wipe
 \t\t\t\t\t<action function="page">metadata_wipe_gate</action>"""
 assert old in s, 'advanced wipe slider tail not found'
 s = s.replace(old, new, 1)
-anchor = '\t\t<page name="factoryreset_yes">'
+anchor = '\t\t<page name="formatdata">'
 metapage = open(pathlib.Path(__file__).with_name('metadata_yes_page.xml')).read()
-assert anchor in s and 'metadata_wipe_gate' not in s.split(anchor)[0].split('advancedwipe')[-1] or True
+assert anchor in s
 s = s.replace(anchor, metapage + anchor, 1)
 p.write_text(s); print('metadata yes gate OK')
 
@@ -588,15 +557,14 @@ s = s.replace('</resources>', '''\t<string name="clone_user_note">Clone profile 
 assert 'clone_user_note' in s and 'clone_user_skip' in s
 p.write_text(s); print('patch 0006 clone strings OK')
 
-# Patch 0007 strings: ROM-aware Format Data choice (en.xml)
+# Patch 0008 strings: auto-detect Format Data (en.xml). No choice
+# buttons, no factory reset strings added here.
 p = rec / 'gui/theme/common/languages/en.xml'; s = p.read_text()
-assert 'format_choice_hdr' not in s, 'format strings already present'
-s = s.replace('</resources>', '''\t<string name="format_choice_hdr">Choose ROM type for format:</string>
-\t<string name="format_stock_btn">Stock OxygenOS</string>
-\t<string name="format_custom_btn">Custom ROM</string>
-\t<string name="format_fs_msg">Formatting data as {1} for the detected ROM.</string>
-\t<string name="format_choice_err">ROM type not detected. Choose Stock OxygenOS or Custom on the Format Data page first.</string>
+assert 'format_detect_err' not in s, 'format strings already present'
+s = s.replace('</resources>', '''\t<string name="format_fs_msg">Formatting data as {1} for the detected ROM.</string>
+\t<string name="format_detect_err">ROM type could not be detected, or the two slots disagree. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data.</string>
+\t<string name="format_order_note">Flash the ROM first, then format data.</string>
 \t<string name="metadata_format_err">Metadata format failed. Format again before rebooting.</string>
 </resources>''')
-assert 'format_choice_hdr' in s and 'format_stock_btn' in s and 'format_custom_btn' in s
-p.write_text(s); print('patch 0007 format strings OK')
+assert 'format_detect_err' in s and 'format_order_note' in s
+p.write_text(s); print('patch 0008 format strings OK')

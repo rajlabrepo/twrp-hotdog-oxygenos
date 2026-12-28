@@ -1,5 +1,11 @@
 # Billumia TWRP - OnePlus 7T Pro (hotdog) OxygenOS + Custom
 
+2026-12-28 Patch 0008: Format Data auto-detects the current slot
+ROM (stock ext4/FBEv1 vs custom f2fs/FBEv2), no choice buttons;
+uncertain detect refuses the format. Factory Reset removed from
+Wipe (Advanced Wipe + Format Data only). Installer device check
+accepts ossi when another prop proves hotdog.
+
 2026-12-28 Patch 0007: ROM-aware Format Data (stock ext4/FBEv1 vs
 custom f2fs/FBEv2 choice + both-slot vendor fstab detect; decrypt
 preset always from the current slot, mixed slots ask before format),

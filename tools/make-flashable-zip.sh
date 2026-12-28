@@ -31,9 +31,14 @@ ui_print "        by Billumia"
 ui_print "        Installing to both slots..."
 ui_print "=================================================="
 DEVICE=\$(getprop ro.product.device)
-case "\$DEVICE" in
-  hotdog|OnePlus7TPro) ;;
-  *) abort "Wrong device: \$DEVICE (expected hotdog)" ;;
+VENDOR_DEVICE=\$(getprop ro.product.vendor.device)
+BUILD_PRODUCT=\$(getprop ro.build.product)
+# ossi is what ro.product.device reports in the stock OxygenOS
+# state; accept it only when another prop proves hotdog.
+# Colon-joined patterns match whole fields only (hotdogx fails).
+case "\$DEVICE:\$VENDOR_DEVICE:\$BUILD_PRODUCT" in
+  hotdog:*|OnePlus7TPro:*|*:hotdog:*|*:OnePlus7TPro:*|*:*:hotdog|*:*:OnePlus7TPro) ;;
+  *) abort "Wrong device: \$DEVICE/\$VENDOR_DEVICE/\$BUILD_PRODUCT (expected hotdog)" ;;
 esac
 mkdir -p /tmp/twrp-install || abort "Cannot create work directory"
 cd /tmp/twrp-install || abort "Cannot enter work directory"

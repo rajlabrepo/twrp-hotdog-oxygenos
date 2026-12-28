@@ -1,5 +1,5 @@
 name: Build TWRP hotdog OxygenOS
-run-name: 2026-12-28 Patch0007 ROM-aware Format Data + slot verify
+run-name: 2026-12-28 Patch0008 auto-detect Format Data, no Factory Reset
 on:
   workflow_dispatch:
 jobs:
@@ -44,15 +44,17 @@ jobs:
       - name: Apply decryption patches
         run: |
           cd twrp/system/vold && git apply $GITHUB_WORKSPACE/patches/0001-vold-metadata-options-format-from-prop.patch && git apply $GITHUB_WORKSPACE/patches/0004-vold-dual-fbe-policy-runtime.patch
-          cd $GITHUB_WORKSPACE/twrp/bootable/recovery && git apply $GITHUB_WORKSPACE/patches/0002-twrp-resetprops-options-format-default-1.patch && git apply $GITHUB_WORKSPACE/patches/0005-twrp-clone-profile-no-fake-prompt.patch && git apply $GITHUB_WORKSPACE/patches/0006-twrp-clone-decrypt-users-guard.patch && git apply $GITHUB_WORKSPACE/patches/0007-twrp-rom-aware-format-data.patch
+          cd $GITHUB_WORKSPACE/twrp/bootable/recovery && git apply $GITHUB_WORKSPACE/patches/0002-twrp-resetprops-options-format-default-1.patch && git apply $GITHUB_WORKSPACE/patches/0005-twrp-clone-profile-no-fake-prompt.patch && git apply $GITHUB_WORKSPACE/patches/0006-twrp-clone-decrypt-users-guard.patch && git apply $GITHUB_WORKSPACE/patches/0007-twrp-rom-aware-format-data.patch && git apply $GITHUB_WORKSPACE/patches/0008-twrp-auto-detect-format-data.patch
           grep -q isCloneProfile partitionmanager.cpp && grep -q tw_decrypt_users_return gui/theme/common/portrait.xml && grep -q tw_clone_user_locked gui/theme/common/landscape.xml && echo "Patch 0005 clone-profile asserts OK"
           grep -q tw_has_decryptable_user partitionmanager.cpp && grep -q tw_has_decryptable_user gui/theme/common/portrait.xml && grep -q tw_has_decryptable_user gui/theme/common/landscape.xml && grep -q "patch 0006 guard" gui/action.cpp && grep -q "patch 0006 guard" partitionmanager.cpp && echo "Patch 0006 asserts OK"
-          grep -q "patch 0007 guard" gui/action.cpp && grep -q bh.fbe.format_ask gui/action.cpp && grep -q bh.fbe.format_ask partition.cpp && grep -q "patch 0007" partition.cpp && grep -q "patch 0007" partitionmanager.cpp && grep -q tw_format_fs gui/theme/common/portrait.xml && grep -q tw_format_fs gui/theme/common/landscape.xml && echo "Patch 0007 asserts OK"
+          grep -q "patch 0008 guard" gui/action.cpp && grep -q bhformatdetect gui/action.cpp && grep -q bhformatdetect gui/theme/common/portrait.xml && grep -q bhformatdetect gui/theme/common/landscape.xml && grep -q "patch 0008" partition.cpp && grep -q "patch 0007" partitionmanager.cpp && echo "Patch 0008 asserts OK"
+          ! grep -q "tw_format_fs\|format_stock_btn\|format_custom_btn\|bh.fbe.format_ask" gui/action.cpp partition.cpp gui/theme/common/portrait.xml gui/theme/common/landscape.xml && echo "Patch 0008 no-choice asserts OK"
           cd $GITHUB_WORKSPACE/twrp/system/extras && git apply $GITHUB_WORKSPACE/patches/0003-libfscrypt-bypass-policy-ioctl.patch
           echo "All decryption patches applied"
           python3 $GITHUB_WORKSPACE/tools/apply-fixes.py $GITHUB_WORKSPACE/twrp
           grep -q clone_user_note $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q clone_user_skip $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && echo "Patch 0006 clone strings asserts OK"
-          grep -q format_choice_hdr $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q format_stock_btn $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q format_custom_btn $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && echo "Patch 0007 format strings asserts OK"
+          grep -q format_detect_err $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q format_order_note $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && echo "Patch 0008 format strings asserts OK"
+          ! grep -q "swipe_factory_reset\|factoryreset_yes" $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/portrait.xml $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/landscape.xml && echo "Patch 0008 factory-reset-removed asserts OK"
           # Free disk for compile: repo metadata no longer needed
           # (attempt 2 died at 89% with No space left on device).
           rm -rf $GITHUB_WORKSPACE/twrp/.repo

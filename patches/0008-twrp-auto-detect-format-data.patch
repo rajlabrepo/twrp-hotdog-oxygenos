@@ -1,0 +1,387 @@
+Billumia patch 0008: auto-detect Format Data, no choice buttons,
+Factory Reset removed
+
+Live fail 2026-12-28: Patch 0007 Format Data page showed one
+oversized "Custom ROM" button, Stock button missing/overlapping,
+tapping did nothing. Sir decision: no Stock/Custom buttons at
+all, Format Data auto-detects; Factory Reset removed from Wipe
+(only Advanced Wipe + Format Data), it fails whenever data is
+not decrypted and only confuses.
+
+Root cause of the choice prompt: bh-fbe-detect.sh runs at boot
+before dynamic partitions are mapped, so the current slot vendor
+fstab was unreadable and format_ask forced a choice. Decrypt was
+unaffected (vold patch 0004 self-detects, proven).
+
+Fix:
+- bh-format-detect.sh (device-tree) detects fresh at format
+  time from the current slot vendor mapper fstab, read-only:
+  fileencryption=ice -> ext4/policy 1 (stock), :v2 -> f2fs/
+  policy 2 (custom). Anything else is uncertain.
+- Detect three times: page open (Detected line, text only),
+  wipe guard, and inside Wipe_Encryption before unmount (covers
+  OpenRecoveryScript). Uncertain or changed = refuse with a
+  clear English error, data untouched, no default filesystem,
+  no fstab-first-entry fallback.
+- Mixed slots: target is always the current slot ROM.
+- bh.fbe.policy stays decrypt preset only; format_ask removed.
+- Factory Reset slider removed both orientations, wipe intro
+  text rewritten, factoryreset_yes page removed in repo tools.
+- Metadata ext4 format and stock encrypt,quota from 0007 stay.
+Decrypt (patches 0001-0006, bh-fbe-detect preset) untouched.
+
+diff --git a/gui/action.cpp b/gui/action.cpp
+index 76177ef..ad1abc3 100755
+--- a/gui/action.cpp
++++ b/gui/action.cpp
+@@ -210,6 +210,7 @@ GUIAction::GUIAction(xml_node<>* node)
+ 		ADD_ACTION(enablefastboot);
+ 		ADD_ACTION(changeterminal);
+ 		ADD_ACTION(unmapsuperdevices);
++		ADD_ACTION(bhformatdetect);
+ 
+ 		// remember actions that run in the caller thread
+ 		for (mapFunc::const_iterator it = mf.begin(); it != mf.end(); ++it)
+@@ -578,6 +579,44 @@ int GUIAction::key(std::string arg)
+ 	return 0;
+ }
+ 
++// Billumia patch 0008: auto-detect ROM type for Format Data. No
++// Stock/Custom choice buttons (Patch 0007 page broke on device:
++// one oversized button, no selection). Detect runs fresh from the
++// current slot vendor fstab via bh-format-detect.sh; uncertain
++// means refuse, never guess a filesystem.
++static string bh_detect_fs(string *rom_line) {
++	string result;
++	int rc = TWFunc::Exec_Cmd("/system/bin/bh-format-detect.sh", result, false);
++	LOGINFO("Billumia patch 0008 detect rc=%d out=%s\n", rc, result.c_str());
++	if (rc != 0)
++		return "";
++	string fs;
++	if (result.find("fs=ext4") != string::npos) fs = "ext4";
++	else if (result.find("fs=f2fs") != string::npos) fs = "f2fs";
++	else return "";
++	if (rom_line) {
++		string slot = android::base::GetProperty("ro.boot.slot_suffix", "");
++		*rom_line = "Detected: " + string(fs == "ext4" ? "Stock OxygenOS" : "Custom ROM")
++			+ " (slot " + (slot.size() > 1 ? slot.substr(1) : slot) + ")";
++	}
++	return fs;
++}
++
++int GUIAction::bhformatdetect(std::string arg __unused)
++{
++	string line;
++	string fs = bh_detect_fs(&line);
++	if (fs.empty()) {
++		DataManager::SetValue("tw_bh_page_fs", "");
++		DataManager::SetValue("tw_bh_detected_line",
++			"Detected: unknown ROM type - format will be refused");
++	} else {
++		DataManager::SetValue("tw_bh_page_fs", fs);
++		DataManager::SetValue("tw_bh_detected_line", line);
++	}
++	return 0;
++}
++
+ int GUIAction::page(std::string arg)
+ {
+ 	property_set("twrp.action_complete", "0");
+@@ -1139,23 +1178,19 @@ int GUIAction::wipe(std::string arg)
+ 		else if (arg == "dalvik")
+ 			ret_val = PartitionManager.Wipe_Dalvik_Cache();
+ 		else if (arg == "DATAMEDIA") {
+-			// Billumia patch 0007 guard: never format silently with
+-			// the wrong filesystem. Need a user choice on the
+-			// Format Data page, or slots agreeing on bh.fbe.policy.
+-			// bh.fbe.format_ask=1 means the two slots disagree (stock
+-			// on one, custom on the other): bh.fbe.policy then holds
+-			// the current slot for decrypt only and must not decide
+-			// the format, so a user choice is required.
+-			string bh_choice;
+-			DataManager::GetValue("tw_format_fs", bh_choice);
+-			string bh_policy = android::base::GetProperty("bh.fbe.policy", "");
+-			string bh_ask = android::base::GetProperty("bh.fbe.format_ask", "");
+-			if (bh_choice != "ext4" && bh_choice != "f2fs" &&
+-			    (bh_ask == "1" ||
+-			     (bh_policy != "1" && bh_policy != "2"))) {
+-				gui_msg(Msg(msg::kError, "format_choice_err=ROM type not detected. Choose Stock OxygenOS or Custom on the Format Data page first."));
++			// Billumia patch 0008 guard: fresh auto-detect on the
++			// current slot decides the format filesystem. Uncertain
++			// or changed since the page opened = refuse, data
++			// untouched. Mixed slots are fine: target is always the
++			// current slot ROM.
++			string bh_page_fs;
++			DataManager::GetValue("tw_bh_page_fs", bh_page_fs);
++			string bh_fs = bh_detect_fs(NULL);
++			if (bh_fs.empty() || (!bh_page_fs.empty() && bh_page_fs != bh_fs)) {
++				gui_msg(Msg(msg::kError, "format_detect_err=ROM type could not be detected, or the two slots disagree. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data."));
+ 				ret_val = false;
+ 			} else {
++				android::base::SetProperty("bh.format.fs", bh_fs);
+ 				ret_val = PartitionManager.Format_Data();
+ 			}
+ 		} else if (arg == "INTERNAL") {
+diff --git a/gui/objects.hpp b/gui/objects.hpp
+index 7ca15ed..224cd7b 100755
+--- a/gui/objects.hpp
++++ b/gui/objects.hpp
+@@ -334,6 +334,7 @@ protected:
+ 	int setbrightness(std::string arg);
+ 	int checkforapp(std::string arg);
+ 	int unmapsuperdevices(std::string arg);
++	int bhformatdetect(std::string arg);
+ 	int removedynamicgroups(std:: string arg);
+ 
+ 	// (originally) threaded actions
+diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
+index 19ead27..51221f7 100755
+--- a/gui/theme/common/landscape.xml
++++ b/gui/theme/common/landscape.xml
+@@ -1083,18 +1083,18 @@
+ 
+ 			<text style="text_m_accent">
+ 				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+-				<text>{@factory_reset1=Wipes Data, Cache, and Dalvik}</text>
++				<text>{@wipe_intro1=Advanced Wipe: choose partitions to wipe.}</text>
+ 			</text>
+ 
+ 			<text style="text_m_accent">
+ 				<placement x="%center_x%" y="%row3_y%" placement="5"/>
+-				<text>{@factory_reset5=(not including users/lockscreen)}</text>
++				<text>{@wipe_intro2=Format Data: erase all data and encryption.}</text>
+ 			</text>
+ 
+ 			<text style="text_m_accent">
+ 				<condition var1="tw_has_data_media" var2="1"/>
+ 				<placement x="%center_x%" y="%row4_y%" placement="5"/>
+-				<text>{@factory_reset2=(not including internal storage)}</text>
++				<text>{@wipe_intro3=(internal storage included)}</text>
+ 			</text>
+ 
+ 			<text style="text_m_accent">
+@@ -1114,12 +1114,12 @@
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row7_y%" placement="5"/>
+-				<text>{@factory_reset3=Most of the time this is}</text>
++				<text>{@wipe_intro4=Format Data auto-detects the ROM type.}</text>
+ 			</text>
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row8_y%" placement="5"/>
+-				<text>{@factory_reset4=the only wipe that you need.}</text>
++				<text>{@wipe_intro5=Flash the ROM first, then format data.}</text>
+ 			</text>
+ 
+ 			<text style="text_m">
+@@ -1140,7 +1140,7 @@
+ 				<condition var1="tw_has_data_media" var2="1"/>
+ 				<placement x="%col2_x_left%" y="%row15a_y%"/>
+ 				<text>{@format_data_btn=Format Data}</text>
+-				<action function="set">tw_format_fs=</action>
++				<action function="bhformatdetect"/>
+ 				<action function="page">formatdata</action>
+ 			</button>
+ 
+@@ -1165,17 +1165,6 @@
+ 				</actions>
+ 			</button>
+ 
+-			<slider>
+-				<text>{@swipe_factory_reset=Swipe to Factory Reset}</text>
+-				<actions>
+-					<action function="set">tw_back=wipe</action>
+-					<action function="set">tw_action=wipe</action>
+-					<action function="set">tw_action_param=data</action>
+-					<action function="set">tw_action_text1={@factory_resetting=Factory Reset...}</action>
+-					<action function="set">tw_complete_text1={@factory_reset_complete=Factory Reset Complete}</action>
+-					<action function="page">action_page</action>
+-				</actions>
+-			</slider>
+ 
+ 			<action>
+ 				<touch key="back"/>
+@@ -1287,20 +1276,13 @@
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row7_y%" placement="5"/>
+-				<text>{@format_choice_hdr=Choose ROM type for format:}</text>
++				<text>%tw_bh_detected_line%</text>
+ 			</text>
+ 
+-			<button style="main_button_half_height">
+-				<placement x="%col1_x_left%" y="%row8_y%"/>
+-				<text>{@format_stock_btn=Stock OxygenOS}</text>
+-				<action function="set">tw_format_fs=ext4</action>
+-			</button>
+-
+-			<button style="main_button_half_height">
+-				<placement x="%col2_x_left%" y="%row8_y%"/>
+-				<text>{@format_custom_btn=Custom ROM}</text>
+-				<action function="set">tw_format_fs=f2fs</action>
+-			</button>
++			<text style="text_m">
++				<placement x="%center_x%" y="%row8_y%" placement="5"/>
++				<text>{@format_order_note=Flash the ROM first, then format data.}</text>
++			</text>
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row9_y%" placement="5"/>
+diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
+index f487bf0..f792540 100755
+--- a/gui/theme/common/portrait.xml
++++ b/gui/theme/common/portrait.xml
+@@ -1034,18 +1034,18 @@
+ 
+ 			<text style="text_m_accent">
+ 				<placement x="%center_x%" y="%row2_y%" placement="5"/>
+-				<text>{@factory_reset1=Wipes Data, Cache, and Dalvik}</text>
++				<text>{@wipe_intro1=Advanced Wipe: choose partitions to wipe.}</text>
+ 			</text>
+ 
+ 			<text style="text_m_accent">
+ 				<placement x="%center_x%" y="%row3_y%" placement="5"/>
+-				<text>{@factory_reset5=(not including users/lockscreen)}</text>
++				<text>{@wipe_intro2=Format Data: erase all data and encryption.}</text>
+ 			</text>
+ 
+ 			<text style="text_m_accent">
+ 				<condition var1="tw_has_data_media" var2="1"/>
+ 				<placement x="%center_x%" y="%row4_y%" placement="5"/>
+-				<text>{@factory_reset2=(not including internal storage)}</text>
++				<text>{@wipe_intro3=(internal storage included)}</text>
+ 			</text>
+ 
+ 			<text style="text_m_accent">
+@@ -1065,12 +1065,12 @@
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row7_y%" placement="5"/>
+-				<text>{@factory_reset3=Most of the time this is}</text>
++				<text>{@wipe_intro4=Format Data auto-detects the ROM type.}</text>
+ 			</text>
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row8_y%" placement="5"/>
+-				<text>{@factory_reset4=the only wipe that you need.}</text>
++				<text>{@wipe_intro5=Flash the ROM first, then format data.}</text>
+ 			</text>
+ 
+ 			<text style="text_m">
+@@ -1091,7 +1091,7 @@
+ 				<condition var1="tw_has_data_media" var2="1"/>
+ 				<placement x="%center_x%" y="%row18a_y%"/>
+ 				<text>{@format_data_btn=Format Data}</text>
+-				<action function="set">tw_format_fs=</action>
++				<action function="bhformatdetect"/>
+ 				<action function="page">formatdata</action>
+ 			</button>
+ 
+@@ -1243,20 +1243,13 @@
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row7_y%" placement="5"/>
+-				<text>{@format_choice_hdr=Choose ROM type for format:}</text>
++				<text>%tw_bh_detected_line%</text>
+ 			</text>
+ 
+-			<button style="main_button_half_height">
+-				<placement x="%col1_x_left%" y="%row8_y%"/>
+-				<text>{@format_stock_btn=Stock OxygenOS}</text>
+-				<action function="set">tw_format_fs=ext4</action>
+-			</button>
+-
+-			<button style="main_button_half_height">
+-				<placement x="%col2_x_left%" y="%row8_y%"/>
+-				<text>{@format_custom_btn=Custom ROM}</text>
+-				<action function="set">tw_format_fs=f2fs</action>
+-			</button>
++			<text style="text_m">
++				<placement x="%center_x%" y="%row8_y%" placement="5"/>
++				<text>{@format_order_note=Flash the ROM first, then format data.}</text>
++			</text>
+ 
+ 			<text style="text_m">
+ 				<placement x="%center_x%" y="%row10_y%" placement="5"/>
+diff --git a/partition.cpp b/partition.cpp
+index 98583f4..fdd5245 100755
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -2156,7 +2156,7 @@ bool TWPartition::Decrypt(string Password) {
+ bool TWPartition::Wipe_Encryption() {
+ 	bool Save_Data_Media = Has_Data_Media;
+ 	bool ret = false;
+-	// Billumia patch 0007: declared here, before the goto exit below;
++	// Billumia patch 0007/0008: declared here, before the goto exit below;
+ 	// an initialized declaration after that goto does not compile
+ 	// (jump bypasses variable initialization, build 52291108029).
+ 	string bh_format_fs;
+@@ -2172,6 +2172,34 @@ bool TWPartition::Wipe_Encryption() {
+ 		return false;
+ 	}
+ 
++	// Billumia patch 0008: auto-detect only, no user choice, no
++	// fstab-first-entry fallback, no bh.fbe.policy decision (that
++	// prop is the decrypt preset only). Fresh detect from the
++	// current slot vendor fstab; uncertain = refuse here too, so
++	// OpenRecoveryScript format data is guarded the same way.
++	{
++		string bh_result;
++		int bh_rc = TWFunc::Exec_Cmd("/system/bin/bh-format-detect.sh", bh_result, false);
++		if (bh_rc == 0 && bh_result.find("fs=ext4") != string::npos)
++			bh_format_fs = "ext4";
++		else if (bh_rc == 0 && bh_result.find("fs=f2fs") != string::npos)
++			bh_format_fs = "f2fs";
++		else {
++			LOGERR("Billumia patch 0008: ROM detect failed rc=%d out=%s, format refused\n",
++				bh_rc, bh_result.c_str());
++			gui_msg(Msg(msg::kError, "format_detect_err=ROM type could not be detected, or the two slots disagree. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data."));
++			goto exit;
++		}
++		string bh_guard_fs = android::base::GetProperty("bh.format.fs", "");
++		if (!bh_guard_fs.empty() && bh_guard_fs != bh_format_fs) {
++			LOGERR("Billumia patch 0008: detect changed guard=%s now=%s, format refused\n",
++				bh_guard_fs.c_str(), bh_format_fs.c_str());
++			gui_msg(Msg(msg::kError, "format_detect_err=ROM type could not be detected, or the two slots disagree. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data."));
++			goto exit;
++		}
++		LOGINFO("Billumia patch 0008 format fs=%s\n", bh_format_fs.c_str());
++		gui_msg(Msg("format_fs_msg=Formatting data as {1} for the detected ROM.")(bh_format_fs));
++	}
+ #ifdef TW_INCLUDE_CRYPTO
+ 	if (!UnMount(true))
+ 		return false;
+@@ -2185,31 +2213,10 @@ bool TWPartition::Wipe_Encryption() {
+ 	Decrypted_Block_Device = "";
+ 	Is_Decrypted = false;
+ 	Is_Encrypted = false;
+-	// Billumia patch 0007: ROM-aware Format Data. The first /data fstab
+-	// entry is f2fs/FBEv2 (custom); stock OxygenOS needs ext4/FBEv1.
+-	// User choice (tw_format_fs) wins, then bh.fbe.policy detected from
+-	// the target ROM vendor fstab (1=ice/ext4, 2=v2/f2fs). No silent
+-	// fallback to the fstab first entry when neither is known: the GUI
+-	// guard stops the format before this point.
+-	bh_format_fs = Fstab_File_System;
+-	{
+-		string bh_choice;
+-		DataManager::GetValue("tw_format_fs", bh_choice);
+-		string bh_policy = android::base::GetProperty("bh.fbe.policy", "");
+-		if (bh_choice == "ext4" || bh_choice == "f2fs")
+-			bh_format_fs = bh_choice;
+-		else if (bh_policy == "1")
+-			bh_format_fs = "ext4";
+-		else if (bh_policy == "2")
+-			bh_format_fs = "f2fs";
+-		LOGINFO("Billumia patch 0007 format fs=%s choice=%s policy=%s\n",
+-			bh_format_fs.c_str(), bh_choice.c_str(), bh_policy.c_str());
+-		gui_msg(Msg("format_fs_msg=Formatting data as {1} for the detected ROM.")(bh_format_fs));
+-	}
+ 	if (Wipe(bh_format_fs)) {
+ 		android::base::SetProperty("bh.fbe.policy",
+ 			bh_format_fs == "ext4" ? "1" : "2");
+-		android::base::SetProperty("bh.fbe.format_ask", "0");
++		android::base::SetProperty("bh.format.fs", "");
+ 		Has_Data_Media = Save_Data_Media;
+ 		DataManager::SetValue(TW_IS_ENCRYPTED, 0);
+ #ifndef TW_OEM_BUILD

@@ -48,7 +48,7 @@ need 'TW_INCLUDE_FBE_METADATA_DECRYPT := true' "$BOARD"
 need 'BOARD_USES_QCOM_FBE_DECRYPTION := true' "$BOARD"
 
 for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
-         tools/bhlock_pages.xml tools/factory_yes_page.xml \
+         tools/bhlock_pages.xml \
          tools/metadata_yes_page.xml tools/make-flashable-zip.sh \
          patches/0001-vold-metadata-options-format-from-prop.patch \
          patches/0002-twrp-resetprops-options-format-default-1.patch \
@@ -57,7 +57,9 @@ for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
          patches/0005-twrp-clone-profile-no-fake-prompt.patch \
          patches/0006-twrp-clone-decrypt-users-guard.patch \
          patches/0007-twrp-rom-aware-format-data.patch \
+         patches/0008-twrp-auto-detect-format-data.patch \
          device-tree/recovery/root/system/bin/bh-fbe-detect.sh \
+         device-tree/recovery/root/system/bin/bh-format-detect.sh \
          device-tree/prebuilt/Image device-tree/prebuilt/Dtb \
          device-tree/prebuilt/Dtbo \
          device-tree/recovery/root/system/bin/android.hardware.keymaster@4.0-service-qti \
@@ -71,11 +73,11 @@ need 'isCloneProfile' patches/0005-twrp-clone-profile-no-fake-prompt.patch
 need 'tw_decrypt_users_return' patches/0005-twrp-clone-profile-no-fake-prompt.patch
 need 'tw_has_decryptable_user' patches/0006-twrp-clone-decrypt-users-guard.patch
 need 'patch 0006 guard' patches/0006-twrp-clone-decrypt-users-guard.patch
-need 'patch 0007 guard' patches/0007-twrp-rom-aware-format-data.patch
-need 'tw_format_fs' patches/0007-twrp-rom-aware-format-data.patch
-need 'bh.fbe.format_ask' patches/0007-twrp-rom-aware-format-data.patch
-need 'bh.fbe.format_ask' device-tree/recovery/root/system/bin/bh-fbe-detect.sh
-need 'format_choice_hdr' tools/apply-fixes.py
+need 'patch 0008 guard' patches/0008-twrp-auto-detect-format-data.patch
+need 'bhformatdetect' patches/0008-twrp-auto-detect-format-data.patch
+need 'BHDETECT_FAIL' device-tree/recovery/root/system/bin/bh-format-detect.sh
+need 'format_detect_err' tools/apply-fixes.py
+need 'ro.product.vendor.device' tools/make-flashable-zip.sh
 need 'hash verified' tools/make-flashable-zip.sh
 need 'FLASH ORDER WARNING' README.md
 need 'clone_user_note' tools/apply-fixes.py
