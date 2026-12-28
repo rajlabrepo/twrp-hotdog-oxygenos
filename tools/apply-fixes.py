@@ -11,6 +11,8 @@ s = s.replace('"CST6CDT,M3.2.0,M11.1.0"', '"IST-5:30"')
 s = s.replace('"CST6;CDT,M3.2.0,M11.1.0"', '"IST-5:30"')
 s = s.replace('mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");',
               'mPersist.SetValue(TW_TIME_ZONE_GUIDST, "0");')
+p.write_text(s); print('timezone IST-5:30 OK')
+
 # 2. Patch 0008: Factory Reset removed (Sir order 2026-12-28).
 #    It mounts /data and keeps encryption, so it fails whenever data
 #    is not decrypted and only confuses. Wipe keeps Advanced Wipe +
