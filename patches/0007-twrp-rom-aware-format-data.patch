@@ -25,6 +25,11 @@ Fix, agreed by both Jarvis:
   bh.fbe.format_ask cleared after a successful format.
 - mke2fs for /data ext4 adds -O encrypt,quota (stock features).
 - Choice reset every time the Format Data page opens.
+Build 52291108029 fix: bh_format_fs is declared at the top of
+Wipe_Encryption(), before its goto exit; the initialized
+declaration after that goto failed to compile (jump bypasses
+variable initialization). Design unchanged.
+
 Patch0005/0006 clone fix and Android 16 decrypt are untouched;
 support only extends.
 
@@ -60,7 +65,7 @@ index bcb30b7..76177ef 100755
  			int has_datamedia;
  
 diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
-index 5e3a012..ec73f71 100755
+index 852d545..19ead27 100755
 --- a/gui/theme/common/landscape.xml
 +++ b/gui/theme/common/landscape.xml
 @@ -1140,6 +1140,7 @@
@@ -113,7 +118,7 @@ index 5e3a012..ec73f71 100755
  
  			<template name="keyboardtemplate"/>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 039c5d4..bd8acc7 100755
+index 5007c9e..f487bf0 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -1091,6 +1091,7 @@
@@ -166,10 +171,21 @@ index 039c5d4..bd8acc7 100755
  
  			<template name="keyboardtemplate"/>
 diff --git a/partition.cpp b/partition.cpp
-index 184cb16..da368ee 100755
+index 184cb16..98583f4 100755
 --- a/partition.cpp
 +++ b/partition.cpp
-@@ -2181,7 +2181,31 @@ bool TWPartition::Wipe_Encryption() {
+@@ -2156,6 +2156,10 @@ bool TWPartition::Decrypt(string Password) {
+ bool TWPartition::Wipe_Encryption() {
+ 	bool Save_Data_Media = Has_Data_Media;
+ 	bool ret = false;
++	// Billumia patch 0007: declared here, before the goto exit below;
++	// an initialized declaration after that goto does not compile
++	// (jump bypasses variable initialization, build 52291108029).
++	string bh_format_fs;
+ 	BasePartition* base_partition = make_partition();
+ 
+ 	if (!base_partition->PreWipeEncryption())
+@@ -2181,7 +2185,31 @@ bool TWPartition::Wipe_Encryption() {
  	Decrypted_Block_Device = "";
  	Is_Decrypted = false;
  	Is_Encrypted = false;
@@ -180,7 +196,7 @@ index 184cb16..da368ee 100755
 +	// the target ROM vendor fstab (1=ice/ext4, 2=v2/f2fs). No silent
 +	// fallback to the fstab first entry when neither is known: the GUI
 +	// guard stops the format before this point.
-+	string bh_format_fs = Fstab_File_System;
++	bh_format_fs = Fstab_File_System;
 +	{
 +		string bh_choice;
 +		DataManager::GetValue("tw_format_fs", bh_choice);
@@ -202,7 +218,7 @@ index 184cb16..da368ee 100755
  		Has_Data_Media = Save_Data_Media;
  		DataManager::SetValue(TW_IS_ENCRYPTED, 0);
  #ifndef TW_OEM_BUILD
-@@ -2307,6 +2331,10 @@ bool TWPartition::Wipe_EXTFS(string File_System) {
+@@ -2307,6 +2335,10 @@ bool TWPartition::Wipe_EXTFS(string File_System) {
  
  	// Execute mke2fs to create empty ext4 filesystem
  	Command = "mke2fs -t " + File_System + " -b 4096 -I 512";
