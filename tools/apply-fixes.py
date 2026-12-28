@@ -108,11 +108,13 @@ anchor = '<listitem name="{@utcp6=(UTC +6) Almaty, Dhaka, Colombo}">TASHST-6;TAS
 assert anchor in s and 'Kolkata' not in s
 s = s.replace(anchor, '<listitem name="(UTC +5:30) Kolkata, New Delhi">IST-5;ISTDT</listitem>\n\t\t\t\t' + anchor, 1)
 # 6. Wipe button spacing (Patch 0008: Factory Reset gone, only
-#    Advanced Wipe + Format Data remain). Move both up to row17a.
+#    Advanced Wipe + Format Data remain). Patch 0009 (Sir order
+#    2026-12-28): both buttons lower, row19a, so the empty space
+#    below them is smaller (photo 1000111573_0_qwzy.jpg).
 s = s.replace('<placement x="%indent%" y="%row18a_y%"/>\n\t\t\t\t<text>{@advanced_wipe_btn=Advanced Wipe}</text>',
-              '<placement x="%indent%" y="%row17a_y%"/>\n\t\t\t\t<text>{@advanced_wipe_btn=Advanced Wipe}</text>', 1)
+              '<placement x="%indent%" y="%row19a_y%"/>\n\t\t\t\t<text>{@advanced_wipe_btn=Advanced Wipe}</text>', 1)
 s = s.replace('<placement x="%center_x%" y="%row18a_y%"/>\n\t\t\t\t<text>{@format_data_btn=Format Data}</text>',
-              '<placement x="%center_x%" y="%row17a_y%"/>\n\t\t\t\t<text>{@format_data_btn=Format Data}</text>', 1)
+              '<placement x="%center_x%" y="%row19a_y%"/>\n\t\t\t\t<text>{@format_data_btn=Format Data}</text>', 1)
 assert 'Kolkata, New Delhi' in s
 p.write_text(s); print('timezone list + wipe spacing OK')
 
@@ -564,9 +566,89 @@ p.write_text(s); print('patch 0006 clone strings OK')
 p = rec / 'gui/theme/common/languages/en.xml'; s = p.read_text()
 assert 'format_detect_err' not in s, 'format strings already present'
 s = s.replace('</resources>', '''\t<string name="format_fs_msg">Formatting data as {1} for the detected ROM.</string>
-\t<string name="format_detect_err">ROM type could not be detected, or the two slots disagree. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data.</string>
+\t<string name="format_detect_err">ROM type could not be detected. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data.</string>
 \t<string name="format_order_note">Flash the ROM first, then format data.</string>
 \t<string name="metadata_format_err">Metadata format failed. Format again before rebooting.</string>
 </resources>''')
 assert 'format_detect_err' in s and 'format_order_note' in s
 p.write_text(s); print('patch 0008 format strings OK')
+
+# Patch 0009 (Sir order 2026-12-28 late night, both-Jarvis agreed):
+# 2. wipe_intro1-5 en.xml strings: patch 0008 used the names in theme
+#    but never added resources, so every Wipe page open logged five
+#    red "wipe_introN not found" lines. Add them.
+# 3. Factory Reset heading: Wipe page subtitle still said Factory
+#    Reset after the slider was removed. Replace both orientations.
+# 5. Mixed-slot clear message: bh-format-detect.sh already returns
+#    reason=slots_disagree, but the GUI threw it away and showed
+#    "unknown ROM type". Surface the real reason everywhere.
+p = rec / 'gui/theme/common/languages/en.xml'; s = p.read_text()
+assert 'wipe_intro1' not in s and 'format_mixed_err' not in s
+s = s.replace('</resources>', '''\t<string name="wipe_intro1">Advanced Wipe: choose partitions to wipe.</string>
+\t<string name="wipe_intro2">Format Data: erase all data and encryption.</string>
+\t<string name="wipe_intro3">(internal storage included)</string>
+\t<string name="wipe_intro4">Format Data auto-detects the ROM type.</string>
+\t<string name="wipe_intro5">Flash the ROM first, then format data.</string>
+\t<string name="format_mixed_err">Mixed slots: one slot has stock OxygenOS, the other a custom ROM. Format refused to protect your data. Flash the same ROM type to both slots, reboot to recovery, then format data.</string>
+</resources>''', 1)
+assert 'wipe_intro5' in s and 'format_mixed_err' in s
+p.write_text(s); print('patch 0009 wipe_intro + mixed strings OK')
+
+for theme in ('portrait.xml', 'landscape.xml'):
+    p = rec / 'gui/theme/common' / theme; s = p.read_text()
+    assert '{@factory_reset_hdr=Factory Reset}' in s, theme
+    s = s.replace('{@factory_reset_hdr=Factory Reset}',
+                  'Advanced Wipe / Format Data', 1)
+    assert 'factory_reset_hdr' not in s, theme
+    p.write_text(s); print('patch 0009 heading OK', theme)
+
+p = rec / 'gui/action.cpp'; s = p.read_text()
+old = '''\tLOGINFO("Billumia patch 0008 detect rc=%d out=%s\\n", rc, result.c_str());
+\tif (rc != 0)
+\t\treturn "";'''
+new = '''\tLOGINFO("Billumia patch 0008 detect rc=%d out=%s\\n", rc, result.c_str());
+\tif (rc != 0) {
+\t\t// Billumia patch 0009: keep the real refusal reason. Mixed
+\t\t// slots must say so, not "unknown ROM type".
+\t\tif (rom_line && result.find("slots_disagree") != string::npos)
+\t\t\t*rom_line = "Detected: mixed slots (stock + custom) - format will be refused";
+\t\treturn "";
+\t}'''
+assert old in s, 'bh_detect_fs rc block not found'
+s = s.replace(old, new, 1)
+old = '''\tif (fs.empty()) {
+\t\tDataManager::SetValue("tw_bh_page_fs", "");
+\t\tDataManager::SetValue("tw_bh_detected_line",
+\t\t\t"Detected: unknown ROM type - format will be refused");'''
+new = '''\tif (fs.empty()) {
+\t\tDataManager::SetValue("tw_bh_page_fs", "");
+\t\tDataManager::SetValue("tw_bh_detected_line",
+\t\t\tline.empty() ? "Detected: unknown ROM type - format will be refused"
+\t\t\t             : line);'''
+assert old in s, 'bhformatdetect empty block not found'
+s = s.replace(old, new, 1)
+old = '''\t\t\tstring bh_fs = bh_detect_fs(NULL);
+\t\t\tif (bh_fs.empty() || (!bh_page_fs.empty() && bh_page_fs != bh_fs)) {
+\t\t\t\tgui_msg(Msg(msg::kError, "format_detect_err=ROM type could not be detected, or the two slots disagree. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data."));'''
+new = '''\t\t\tstring bh_line;
+\t\t\tstring bh_fs = bh_detect_fs(&bh_line);
+\t\t\tif (bh_fs.empty() || (!bh_page_fs.empty() && bh_page_fs != bh_fs)) {
+\t\t\t\tif (bh_line.find("mixed slots") != string::npos)
+\t\t\t\t\tgui_msg(Msg(msg::kError, "format_mixed_err=Mixed slots: one slot has stock OxygenOS, the other a custom ROM. Format refused to protect your data. Flash the same ROM type to both slots, reboot to recovery, then format data."));
+\t\t\t\telse
+\t\t\t\t\tgui_msg(Msg(msg::kError, "format_detect_err=ROM type could not be detected. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data."));'''
+assert old in s, 'wipe guard block not found'
+s = s.replace(old, new, 1)
+p.write_text(s); print('patch 0009 mixed message action OK')
+
+p = rec / 'partition.cpp'; s = p.read_text()
+old = '''\t\t\tgui_msg(Msg(msg::kError, "format_detect_err=ROM type could not be detected, or the two slots disagree. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data."));
+\t\t\tgoto exit;'''
+new = '''\t\t\tif (bh_result.find("slots_disagree") != string::npos)
+\t\t\t\tgui_msg(Msg(msg::kError, "format_mixed_err=Mixed slots: one slot has stock OxygenOS, the other a custom ROM. Format refused to protect your data. Flash the same ROM type to both slots, reboot to recovery, then format data."));
+\t\t\telse
+\t\t\t\tgui_msg(Msg(msg::kError, "format_detect_err=ROM type could not be detected. Format refused to protect your data. Flash the ROM first, reboot to recovery, then format data."));
+\t\t\tgoto exit;'''
+assert old in s, 'partition detect fail block not found'
+s = s.replace(old, new, 1)
+p.write_text(s); print('patch 0009 mixed message partition OK')

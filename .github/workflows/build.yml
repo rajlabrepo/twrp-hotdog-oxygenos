@@ -1,5 +1,5 @@
 name: Build TWRP hotdog OxygenOS
-run-name: 2026-12-28 Patch0008 auto-detect Format Data, no Factory Reset
+run-name: 2026-12-29 Patch0009 ossi OTA fix, Permanent zip, wipe UI cleanup
 on:
   workflow_dispatch:
 jobs:
@@ -55,6 +55,11 @@ jobs:
           grep -q clone_user_note $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q clone_user_skip $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && echo "Patch 0006 clone strings asserts OK"
           grep -q format_detect_err $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q format_order_note $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && echo "Patch 0008 format strings asserts OK"
           ! grep -q "swipe_factory_reset\|factoryreset_yes" $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/portrait.xml $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/landscape.xml && echo "Patch 0008 factory-reset-removed asserts OK"
+          grep -q wipe_intro5 $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q format_mixed_err $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && echo "Patch 0009 wipe strings asserts OK"
+          ! grep -q "factory_reset_hdr" $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/portrait.xml $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/landscape.xml && echo "Patch 0009 heading asserts OK"
+          grep -q "patch 0009" $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/action.cpp && grep -q format_mixed_err $GITHUB_WORKSPACE/twrp/bootable/recovery/partition.cpp && echo "Patch 0009 mixed message asserts OK"
+          grep -q row19a_y $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/portrait.xml && echo "Patch 0009 buttons-lower assert OK"
+          ! grep -q "ro.product.device=ro.product.system.device" $GITHUB_WORKSPACE/twrp/device/oneplus/hotdog/BoardConfig.mk && grep -q "ro.build.fingerprint=ro.system.build.fingerprint" $GITHUB_WORKSPACE/twrp/device/oneplus/hotdog/BoardConfig.mk && echo "Patch 0009 ossi OTA asserts OK"
           # Free disk for compile: repo metadata no longer needed
           # (attempt 2 died at 89% with No space left on device).
           rm -rf $GITHUB_WORKSPACE/twrp/.repo
@@ -75,8 +80,8 @@ jobs:
           if command -v ccache >/dev/null; then ccache -s; fi
       - name: Make dual-slot flashable zip
         run: |
-          bash tools/make-flashable-zip.sh twrp/out/target/product/hotdog/recovery.img $GITHUB_WORKSPACE/TWRP-hotdog-Billumia-OxygenOS.zip
-          md5sum twrp/out/target/product/hotdog/recovery.img $GITHUB_WORKSPACE/TWRP-hotdog-Billumia-OxygenOS.zip
+          bash tools/make-flashable-zip.sh twrp/out/target/product/hotdog/recovery.img $GITHUB_WORKSPACE/TWRP-hotdog-Billumia-OxygenOS-Patch0009-Permanent.zip
+          md5sum twrp/out/target/product/hotdog/recovery.img $GITHUB_WORKSPACE/TWRP-hotdog-Billumia-OxygenOS-Patch0009-Permanent.zip
       - name: Upload recovery image and flashable zip
         uses: actions/upload-artifact@v7
         with:
@@ -85,4 +90,4 @@ jobs:
           compression-level: 0
           path: |
             twrp/out/target/product/hotdog/recovery.img
-            TWRP-hotdog-Billumia-OxygenOS.zip
+            TWRP-hotdog-Billumia-OxygenOS-Patch0009-Permanent.zip

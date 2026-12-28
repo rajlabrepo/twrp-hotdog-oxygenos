@@ -178,8 +178,14 @@ TW_INCLUDE_NTFS_3G := true
 TW_INPUT_BLACKLIST := "hbtp_vm"
 TW_NO_BIND_SYSTEM := true
 TW_NO_EXFAT_FUSE := false
+# Patch 0009: do NOT override ro.product.device/model/name from the
+# mounted system. OxygenOS reports ossi there, and the AB OTA package
+# check then rejects every ROM zip ("Package is for product
+# OnePlus7TPro but expected ossi", live log 2026-12-28). Recovery boot
+# value OnePlus7TPro matches both stock and custom pre-device.
+# Fingerprint/incremental override stays for decrypt.
 TW_OVERRIDE_SYSTEM_PROPS := \
-    "ro.build.product;ro.build.fingerprint=ro.system.build.fingerprint;ro.build.version.incremental;ro.product.device=ro.product.system.device;ro.product.model=ro.product.system.model;ro.product.name=ro.product.system.name"
+    "ro.build.product;ro.build.fingerprint=ro.system.build.fingerprint;ro.build.version.incremental"
 
 RECOVERY_LIBRARY_SOURCE_FILES += \
     $(TARGET_OUT_SHARED_LIBRARIES)/libion.so \
