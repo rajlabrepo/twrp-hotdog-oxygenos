@@ -76,6 +76,8 @@ need 'patch 0006 guard' patches/0006-twrp-clone-decrypt-users-guard.patch
 need 'patch 0008 guard' patches/0008-twrp-auto-detect-format-data.patch
 need 'bhformatdetect' patches/0008-twrp-auto-detect-format-data.patch
 need 'BHDETECT_FAIL' device-tree/recovery/root/system/bin/bh-format-detect.sh
+need 'v2+*' device-tree/recovery/root/system/bin/bh-format-detect.sh
+! grep -q 'slots_disagree' device-tree/recovery/root/system/bin/bh-format-detect.sh || die 'mixed-slot refuse still in detect script'
 need 'format_detect_err' tools/apply-fixes.py
 need 'ro.product.vendor.device' tools/make-flashable-zip.sh
 need 'hash verified' tools/make-flashable-zip.sh

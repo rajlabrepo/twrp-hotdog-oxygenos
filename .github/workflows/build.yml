@@ -58,6 +58,7 @@ jobs:
           grep -q wipe_intro5 $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && grep -q format_mixed_err $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/languages/en.xml && echo "Patch 0009 wipe strings asserts OK"
           ! grep -q "factory_reset_hdr" $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/portrait.xml $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/landscape.xml && echo "Patch 0009 heading asserts OK"
           grep -q "patch 0009" $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/action.cpp && grep -q format_mixed_err $GITHUB_WORKSPACE/twrp/bootable/recovery/partition.cpp && echo "Patch 0009 mixed message asserts OK"
+          grep -q "v2+\*" $GITHUB_WORKSPACE/device-tree/recovery/root/system/bin/bh-format-detect.sh && ! grep -q slots_disagree $GITHUB_WORKSPACE/device-tree/recovery/root/system/bin/bh-format-detect.sh && echo "Patch 0009 format-detect current-slot asserts OK"
           grep -q row19a_y $GITHUB_WORKSPACE/twrp/bootable/recovery/gui/theme/common/portrait.xml && echo "Patch 0009 buttons-lower assert OK"
           ! grep -q "ro.product.device=ro.product.system.device" $GITHUB_WORKSPACE/twrp/device/oneplus/hotdog/BoardConfig.mk && grep -q "ro.build.fingerprint=ro.system.build.fingerprint" $GITHUB_WORKSPACE/twrp/device/oneplus/hotdog/BoardConfig.mk && echo "Patch 0009 ossi OTA asserts OK"
           # Free disk for compile: repo metadata no longer needed

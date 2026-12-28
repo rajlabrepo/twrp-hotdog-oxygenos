@@ -1,13 +1,17 @@
 #!/system/bin/sh
-# Billumia patch 0008: auto-detect ROM type for Format Data.
-# BOTH slots are detected and must agree: if the slots disagree
-# (stock on one, custom on the other) or either is uncertain, exit 3
-# and the caller refuses to format, so a wrong filesystem can never
-# be written. Flash the ROM to the other slot too (or reboot to
-# recovery after flashing) so both slots match, then format.
+# Billumia patch 0008/0009: auto-detect ROM type for Format Data.
+# The CURRENT slot is trusted: a ROM always flashes to the inactive
+# slot and the other slot keeps the old ROM, so on every ROM change
+# the slots disagree by design. Refusing on disagreement (patch
+# 0008) made Format Data refuse exactly when it is needed (live
+# proof 2026-12-29: slot A crDroid, slot B OxygenOS, Unknown).
+# The other slot is detected for the log line only, never a refuse.
+# If the CURRENT slot is uncertain, still refuse (exit 3) so a
+# wrong filesystem can never be written.
 # Strict parse, only the two known configs:
-#   fileencryption=ice...        -> ext4, policy 1 (stock OxygenOS)
-#   fileencryption=...:v2        -> f2fs, policy 2 (custom ROM)
+#   fileencryption=ice...                  -> ext4, policy 1 (stock)
+#   fileencryption=...:v2[+...|:...]       -> f2fs, policy 2 (custom)
+# crDroid writes :v2+inlinecrypt_optimized; the + form must match.
 # Read-only: vendor mapper mounted ro on a private mountpoint,
 # /vendor (recovery HALs) is never touched, always unmounted.
 # Test overrides (never set in recovery): BH_FSTAB_FILE (current),
@@ -55,16 +59,15 @@ detect_slot() {
     [ -n "$line" ] || return 3
     enc=$(echo "$line" | sed -n 's/.*fileencryption=\([^,[:space:]]*\).*/\1/p')
     case "$enc" in
-        *:v2|*:v2:*) echo "f2fs 2 custom" ;;
-        ice|ice:*)   echo "ext4 1 stock" ;;
+        *:v2|*:v2:*|*:v2+*) echo "f2fs 2 custom" ;;
+        ice|ice:*)           echo "ext4 1 stock" ;;
         *) return 3 ;;
     esac
 }
 
 cur=$(detect_slot "$slot" "$BH_FSTAB_FILE") || fail current_uncertain
-oth=$(detect_slot "$other" "$BH_FSTAB_FILE_OTHER") || fail other_uncertain
-[ "$cur" = "$oth" ] || fail slots_disagree
-
+oth=$(detect_slot "$other" "$BH_FSTAB_FILE_OTHER" | awk '{print $3}')
+[ -n "$oth" ] || oth="unknown"
 set -- $cur
-echo "BHDETECT fs=$1 policy=$2 rom=$3 slot=$slot other=$other"
+echo "BHDETECT fs=$1 policy=$2 rom=$3 slot=$slot other=$other other_rom=$oth"
 exit 0
