@@ -587,3 +587,16 @@ s = s.replace('</resources>', '''\t<string name="clone_user_note">Clone profile 
 </resources>''', 1)
 assert 'clone_user_note' in s and 'clone_user_skip' in s
 p.write_text(s); print('patch 0006 clone strings OK')
+
+# Patch 0007 strings: ROM-aware Format Data choice (en.xml)
+p = rec / 'gui/theme/common/languages/en.xml'; s = p.read_text()
+assert 'format_choice_hdr' not in s, 'format strings already present'
+s = s.replace('</resources>', '''\t<string name="format_choice_hdr">Choose ROM type for format:</string>
+\t<string name="format_stock_btn">Stock OxygenOS</string>
+\t<string name="format_custom_btn">Custom ROM</string>
+\t<string name="format_fs_msg">Formatting data as {1} for the detected ROM.</string>
+\t<string name="format_choice_err">ROM type not detected. Choose Stock OxygenOS or Custom on the Format Data page first.</string>
+\t<string name="metadata_format_err">Metadata format failed. Format again before rebooting.</string>
+</resources>''')
+assert 'format_choice_hdr' in s and 'format_stock_btn' in s and 'format_custom_btn' in s
+p.write_text(s); print('patch 0007 format strings OK')

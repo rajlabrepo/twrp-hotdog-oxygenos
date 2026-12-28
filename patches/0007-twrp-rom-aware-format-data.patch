@@ -1,0 +1,237 @@
+Billumia patch 0007: ROM-aware Format Data + metadata clean
+
+Live fail 2026-12-28: OxygenOS 12 F.22 on slot B would not boot after
+Format Data, bootloader fell back to slot A. Cause: recovery.fstab
+lists /data f2fs/FBEv2 first and ext4/ice second, and
+TWPartition::Wipe_Encryption formats with Fstab_File_System, so every
+Format Data made f2fs/FBEv2 userdata that stock OxygenOS (ext4/FBEv1)
+cannot read. Manual mke2fs ext4 on userdata + metadata fixed it.
+Patch0006 temporary test-boot on slot B then proved OxygenOS FBEv1
+decrypt PASS (bh.fbe.policy=1, /sdcard 212G, 207G free).
+
+Fix, agreed by both Jarvis:
+- Format filesystem: user choice on the Format Data page
+  (Stock OxygenOS = ext4, Custom ROM = f2fs) wins, else
+  bh.fbe.policy detected from the target ROM vendor fstab
+  (1 = fileencryption=ice, 2 = fileencryption :v2).
+- bh.fbe.policy always holds the current slot policy so the decrypt
+  preset stays exactly as proven in Patch 0006. Slot disagreement is
+  signalled separately with bh.fbe.format_ask=1 (bh-fbe-detect.sh);
+  the GUI guard then requires a user choice before formatting.
+  No choice and no detected policy also means no format.
+  Never silently format with the wrong filesystem.
+- Metadata partition formatted ext4 together with userdata.
+- bh.fbe.policy set to match the formatted filesystem and
+  bh.fbe.format_ask cleared after a successful format.
+- mke2fs for /data ext4 adds -O encrypt,quota (stock features).
+- Choice reset every time the Format Data page opens.
+Patch0005/0006 clone fix and Android 16 decrypt are untouched;
+support only extends.
+
+diff --git a/gui/action.cpp b/gui/action.cpp
+index bcb30b7..76177ef 100755
+--- a/gui/action.cpp
++++ b/gui/action.cpp
+@@ -1139,7 +1139,25 @@ int GUIAction::wipe(std::string arg)
+ 		else if (arg == "dalvik")
+ 			ret_val = PartitionManager.Wipe_Dalvik_Cache();
+ 		else if (arg == "DATAMEDIA") {
+-			ret_val = PartitionManager.Format_Data();
++			// Billumia patch 0007 guard: never format silently with
++			// the wrong filesystem. Need a user choice on the
++			// Format Data page, or slots agreeing on bh.fbe.policy.
++			// bh.fbe.format_ask=1 means the two slots disagree (stock
++			// on one, custom on the other): bh.fbe.policy then holds
++			// the current slot for decrypt only and must not decide
++			// the format, so a user choice is required.
++			string bh_choice;
++			DataManager::GetValue("tw_format_fs", bh_choice);
++			string bh_policy = android::base::GetProperty("bh.fbe.policy", "");
++			string bh_ask = android::base::GetProperty("bh.fbe.format_ask", "");
++			if (bh_choice != "ext4" && bh_choice != "f2fs" &&
++			    (bh_ask == "1" ||
++			     (bh_policy != "1" && bh_policy != "2"))) {
++				gui_msg(Msg(msg::kError, "format_choice_err=ROM type not detected. Choose Stock OxygenOS or Custom on the Format Data page first."));
++				ret_val = false;
++			} else {
++				ret_val = PartitionManager.Format_Data();
++			}
+ 		} else if (arg == "INTERNAL") {
+ 			int has_datamedia;
+ 
+diff --git a/gui/theme/common/landscape.xml b/gui/theme/common/landscape.xml
+index 5e3a012..ec73f71 100755
+--- a/gui/theme/common/landscape.xml
++++ b/gui/theme/common/landscape.xml
+@@ -1140,6 +1140,7 @@
+ 				<condition var1="tw_has_data_media" var2="1"/>
+ 				<placement x="%col2_x_left%" y="%row15a_y%"/>
+ 				<text>{@format_data_btn=Format Data}</text>
++				<action function="set">tw_format_fs=</action>
+ 				<action function="page">formatdata</action>
+ 			</button>
+ 
+@@ -1285,12 +1286,29 @@
+ 			</text>
+ 
+ 			<text style="text_m">
+-				<placement x="%center_x%" y="%row6_y%" placement="5"/>
++				<placement x="%center_x%" y="%row7_y%" placement="5"/>
++				<text>{@format_choice_hdr=Choose ROM type for format:}</text>
++			</text>
++
++			<button style="main_button_half_height">
++				<placement x="%col1_x_left%" y="%row8_y%"/>
++				<text>{@format_stock_btn=Stock OxygenOS}</text>
++				<action function="set">tw_format_fs=ext4</action>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%col2_x_left%" y="%row8_y%"/>
++				<text>{@format_custom_btn=Custom ROM}</text>
++				<action function="set">tw_format_fs=f2fs</action>
++			</button>
++
++			<text style="text_m">
++				<placement x="%center_x%" y="%row9_y%" placement="5"/>
+ 				<text>{@yes_continue=Type yes to continue.  Press back to cancel.}</text>
+ 			</text>
+ 
+ 			<input>
+-				<placement x="%col1_x_left%" y="%row8_y%" w="%content_width%" h="%input_height%"/>
++				<placement x="%col1_x_left%" y="%row10_y%" w="%content_width%" h="%input_height%"/>
+ 				<text>%tw_confirm_formatdata%</text>
+ 				<data name="tw_confirm_formatdata"/>
+ 				<restrict minlen="3" maxlen="3" allow="yes"/>
+@@ -1298,7 +1316,7 @@
+ 			</input>
+ 
+ 			<fill color="%accent_color%">
+-				<placement x="%col1_x_left%" y="row9_y" w="%content_width%" h="input_line_width"/>
++				<placement x="%col1_x_left%" y="row11_y" w="%content_width%" h="input_line_width"/>
+ 			</fill>
+ 
+ 			<template name="keyboardtemplate"/>
+diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
+index 039c5d4..bd8acc7 100755
+--- a/gui/theme/common/portrait.xml
++++ b/gui/theme/common/portrait.xml
+@@ -1091,6 +1091,7 @@
+ 				<condition var1="tw_has_data_media" var2="1"/>
+ 				<placement x="%center_x%" y="%row18a_y%"/>
+ 				<text>{@format_data_btn=Format Data}</text>
++				<action function="set">tw_format_fs=</action>
+ 				<action function="page">formatdata</action>
+ 			</button>
+ 
+@@ -1241,12 +1242,29 @@
+ 			</text>
+ 
+ 			<text style="text_m">
+-				<placement x="%center_x%" y="%row8_y%" placement="5"/>
++				<placement x="%center_x%" y="%row7_y%" placement="5"/>
++				<text>{@format_choice_hdr=Choose ROM type for format:}</text>
++			</text>
++
++			<button style="main_button_half_height">
++				<placement x="%col1_x_left%" y="%row8_y%"/>
++				<text>{@format_stock_btn=Stock OxygenOS}</text>
++				<action function="set">tw_format_fs=ext4</action>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%col2_x_left%" y="%row8_y%"/>
++				<text>{@format_custom_btn=Custom ROM}</text>
++				<action function="set">tw_format_fs=f2fs</action>
++			</button>
++
++			<text style="text_m">
++				<placement x="%center_x%" y="%row10_y%" placement="5"/>
+ 				<text>{@yes_continue=Type yes to continue.  Press back to cancel.}</text>
+ 			</text>
+ 
+ 			<input>
+-				<placement x="%indent%" y="%row10_y%" w="%content_width%" h="%input_height%"/>
++				<placement x="%indent%" y="%row12_y%" w="%content_width%" h="%input_height%"/>
+ 				<text>%tw_confirm_formatdata%</text>
+ 				<data name="tw_confirm_formatdata"/>
+ 				<restrict minlen="3" maxlen="3" allow="yes"/>
+@@ -1254,7 +1272,7 @@
+ 			</input>
+ 
+ 			<fill color="%accent_color%">
+-				<placement x="%indent%" y="row11_y" w="%content_width%" h="input_line_width"/>
++				<placement x="%indent%" y="row13_y" w="%content_width%" h="input_line_width"/>
+ 			</fill>
+ 
+ 			<template name="keyboardtemplate"/>
+diff --git a/partition.cpp b/partition.cpp
+index 184cb16..da368ee 100755
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -2181,7 +2181,31 @@ bool TWPartition::Wipe_Encryption() {
+ 	Decrypted_Block_Device = "";
+ 	Is_Decrypted = false;
+ 	Is_Encrypted = false;
+-	if (Wipe(Fstab_File_System)) {
++	// Billumia patch 0007: ROM-aware Format Data. The first /data fstab
++	// entry is f2fs/FBEv2 (custom); stock OxygenOS needs ext4/FBEv1.
++	// User choice (tw_format_fs) wins, then bh.fbe.policy detected from
++	// the target ROM vendor fstab (1=ice/ext4, 2=v2/f2fs). No silent
++	// fallback to the fstab first entry when neither is known: the GUI
++	// guard stops the format before this point.
++	string bh_format_fs = Fstab_File_System;
++	{
++		string bh_choice;
++		DataManager::GetValue("tw_format_fs", bh_choice);
++		string bh_policy = android::base::GetProperty("bh.fbe.policy", "");
++		if (bh_choice == "ext4" || bh_choice == "f2fs")
++			bh_format_fs = bh_choice;
++		else if (bh_policy == "1")
++			bh_format_fs = "ext4";
++		else if (bh_policy == "2")
++			bh_format_fs = "f2fs";
++		LOGINFO("Billumia patch 0007 format fs=%s choice=%s policy=%s\n",
++			bh_format_fs.c_str(), bh_choice.c_str(), bh_policy.c_str());
++		gui_msg(Msg("format_fs_msg=Formatting data as {1} for the detected ROM.")(bh_format_fs));
++	}
++	if (Wipe(bh_format_fs)) {
++		android::base::SetProperty("bh.fbe.policy",
++			bh_format_fs == "ext4" ? "1" : "2");
++		android::base::SetProperty("bh.fbe.format_ask", "0");
+ 		Has_Data_Media = Save_Data_Media;
+ 		DataManager::SetValue(TW_IS_ENCRYPTED, 0);
+ #ifndef TW_OEM_BUILD
+@@ -2307,6 +2331,10 @@ bool TWPartition::Wipe_EXTFS(string File_System) {
+ 
+ 	// Execute mke2fs to create empty ext4 filesystem
+ 	Command = "mke2fs -t " + File_System + " -b 4096 -I 512";
++	// Billumia patch 0007: stock OxygenOS userdata ext4 carries
++	// encrypt + quota features; plain -t ext4 is not enough.
++	if (Mount_Point == "/data" && File_System == "ext4")
++		Command += " -O encrypt,quota";
+ 	if (Needs_Metadata_Csum) {
+ 		Command += " -O metadata_csum,64bit,extent";
+ 	}
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index 40dc9eb..cf25db0 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -1778,6 +1778,17 @@ int TWPartitionManager::Format_Data(void) {
+ 				return false;
+ 		}
+ 		ret = dat->Wipe_Encryption();
++		// Billumia patch 0007: clean metadata together with userdata.
++		// The live OxygenOS fix needed both mke2fs ext4; stale metadata
++		// keys make the new ROM fail to boot and fall back a slot.
++		if (ret && metadata != NULL) {
++			metadata->UnMount(false);
++			if (!metadata->Wipe("ext4")) {
++				LOGERR("Billumia patch 0007: metadata format failed\n");
++				gui_msg(Msg(msg::kError, "metadata_format_err=Metadata format failed. Format again before rebooting."));
++				ret = false;
++			}
++		}
+ 		if (ret)
+ 			TWFunc::check_and_run_script("/system/bin/formatdata.sh", "Format Data Script");
+ 		return ret;

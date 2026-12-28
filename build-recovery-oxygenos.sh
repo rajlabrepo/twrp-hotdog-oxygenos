@@ -56,6 +56,7 @@ for f in tools/apply-fixes.py tools/bhlock_action.cpp.txt \
          patches/0004-vold-dual-fbe-policy-runtime.patch \
          patches/0005-twrp-clone-profile-no-fake-prompt.patch \
          patches/0006-twrp-clone-decrypt-users-guard.patch \
+         patches/0007-twrp-rom-aware-format-data.patch \
          device-tree/recovery/root/system/bin/bh-fbe-detect.sh \
          device-tree/prebuilt/Image device-tree/prebuilt/Dtb \
          device-tree/prebuilt/Dtbo \
@@ -70,6 +71,13 @@ need 'isCloneProfile' patches/0005-twrp-clone-profile-no-fake-prompt.patch
 need 'tw_decrypt_users_return' patches/0005-twrp-clone-profile-no-fake-prompt.patch
 need 'tw_has_decryptable_user' patches/0006-twrp-clone-decrypt-users-guard.patch
 need 'patch 0006 guard' patches/0006-twrp-clone-decrypt-users-guard.patch
+need 'patch 0007 guard' patches/0007-twrp-rom-aware-format-data.patch
+need 'tw_format_fs' patches/0007-twrp-rom-aware-format-data.patch
+need 'bh.fbe.format_ask' patches/0007-twrp-rom-aware-format-data.patch
+need 'bh.fbe.format_ask' device-tree/recovery/root/system/bin/bh-fbe-detect.sh
+need 'format_choice_hdr' tools/apply-fixes.py
+need 'hash verified' tools/make-flashable-zip.sh
+need 'FLASH ORDER WARNING' README.md
 need 'clone_user_note' tools/apply-fixes.py
 need 'clone_user_skip' tools/apply-fixes.py
 need 'ro.crypto.set_dun=true' device-tree/system.prop

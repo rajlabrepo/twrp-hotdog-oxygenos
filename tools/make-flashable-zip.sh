@@ -42,16 +42,24 @@ unzip -o "\$ZIPFILE" recovery.img >/dev/null 2>&1 || abort "Cannot extract recov
 IMG_SIZE=\$(stat -c %s recovery.img)
 [ "\$IMG_SIZE" = "$SIZE" ] || abort "Image size mismatch: \$IMG_SIZE"
 ui_print "Image size OK: \$IMG_SIZE bytes"
+IMG_MD5=\$(md5sum recovery.img | cut -d' ' -f1)
+BLOCKS=\$(( (IMG_SIZE + 1048575) / 1048576 ))
 for SLOT in a b; do
   PART=/dev/block/bootdevice/by-name/recovery_\$SLOT
   [ -b "\$PART" ] || abort "Partition not found: \$PART"
   ui_print "Flashing recovery_\$SLOT ..."
   dd if=recovery.img of="\$PART" bs=1048576 || abort "Flash failed: recovery_\$SLOT"
   sync
-  ui_print "recovery_\$SLOT done"
+  # Billumia patch 0007: read back and verify hash per slot.
+  PART_MD5=\$(dd if="\$PART" bs=1048576 count=\$BLOCKS 2>/dev/null | head -c "\$IMG_SIZE" | md5sum | cut -d' ' -f1)
+  [ "\$PART_MD5" = "\$IMG_MD5" ] || abort "Verify failed: recovery_\$SLOT hash mismatch"
+  ui_print "recovery_\$SLOT OK (hash verified)"
 done
 rm -rf /tmp/twrp-install
 ui_print "Done. TWRP installed to both slots."
+ui_print "WARNING: flash order matters. Always flash the ROM zip"
+ui_print "FIRST and this recovery zip AFTER it. A ROM flashed after"
+ui_print "this zip replaces recovery on its slot with stock recovery."
 exit 0
 EOF
 chmod +x "$WORK/META-INF/com/google/android/update-binary"

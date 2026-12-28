@@ -1,5 +1,15 @@
 # Billumia TWRP - OnePlus 7T Pro (hotdog) OxygenOS + Custom
 
+2026-12-28 Patch 0007: ROM-aware Format Data (stock ext4/FBEv1 vs
+custom f2fs/FBEv2 choice + both-slot vendor fstab detect; decrypt
+preset always from the current slot, mixed slots ask before format),
+metadata clean with userdata, both-slot hash verify in the zip.
+
+FLASH ORDER WARNING: always flash the ROM zip FIRST and this
+recovery zip AFTER it. A ROM flashed after this zip replaces
+recovery on its slot with stock recovery, and that slot then falls
+back to the other slot. Live-proven 2026-12-28 on OxygenOS 12 F.22.
+
 Status: REAL BUILD LINE. Display "OxygenOS + Custom": dual-FBE runtime
 detect (patch 0004) decrypts custom FBEv2 data (live-proven on crDroid
 Android 16, 2026-12-25) and targets stock OxygenOS FBEv1 data, which
